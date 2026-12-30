@@ -130,6 +130,9 @@ GLES 3.1+ позволяет включить дополнительные пу�
 
 ### Возможности, которые видит renderer
 
+[Профиль Android и расширения](rhi-extensions.md) описывает AVP 2022, доступные флаги,
+расхождения с контрактом и условия эксперимента с Fragment Density Map.
+
 ```cpp
 DeviceStatus GetStatus() const noexcept;
 const DeviceInfo& GetInfo() const noexcept;
@@ -161,8 +164,8 @@ void TrimMemory() noexcept;
 | Примеры Extension | Что проверяем |
 | --- | --- |
 | `ComputeShader`, `StorageBuffer`, `StorageImage` | Допустимость dispatch и соответствующих привязок, отдельно проверяем формат |
-| `DrawIndirect`, `MultiDrawIndirect` | Конкретный способ отправки draw |
-| `IndependentBlend`, `NonSolidFill`, `SamplerAnisotropy` | Возможности растеризации и фильтрации |
+| `DrawIndirect`, `MultiDrawIndirect` | Бэкенды могут выставлять флаги, хотя команд indirect в RHI пока нет |
+| `IndependentBlend`, `NonSolidFill`, `SamplerAnisotropy` | Проверки растеризации и фильтрации. Раздельное смешивание пока не задаётся в RenderingState |
 | `TextureView` | Независимые sampled views поддиапазонов. Базовый ImageView есть всегда |
 | `TextureCompressionETC2`, `TextureCompressionASTC` | Семейства форматов текстур |
 | `MemoryBudget`, `DebugUtils`, `TimestampQueries` | Статистика, диагностика и GPU-профилирование |
