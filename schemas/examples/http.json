@@ -1,0 +1,811 @@
+[
+  {"operationId": "getHealth", "status": 200, "response": {"status": "ok", "version": "0.2.0"}},
+  {
+    "operationId": "register",
+    "request": {"email": "ira@example.test", "password": "example-only", "displayName": "Ira"},
+    "status": 201,
+    "response": {"accessToken": "example-only", "refreshToken": "refresh-example", "expiresInSeconds": 900}
+  },
+  {
+    "operationId": "login",
+    "request": {"email": "ira@example.test", "password": "example-only"},
+    "status": 200,
+    "response": {"accessToken": "example-only", "refreshToken": "refresh-example", "expiresInSeconds": 900}
+  },
+  {
+    "operationId": "login",
+    "request": {"email": "ira@example.test", "password": "example-only"},
+    "status": 401,
+    "response": {
+      "type": "about:blank",
+      "title": "invalid credentials",
+      "status": 401,
+      "code": "invalid_credentials"
+    }
+  },
+  {
+    "operationId": "refreshToken",
+    "request": {"refreshToken": "refresh-example"},
+    "status": 200,
+    "response": {"accessToken": "example-2", "refreshToken": "rotated-example", "expiresInSeconds": 900}
+  },
+  {
+    "operationId": "getMe",
+    "status": 200,
+    "response": {"id": "00000000-0000-4000-8000-000000000004", "displayName": "Ira"}
+  },
+  {
+    "operationId": "createProject",
+    "parameters": {"Idempotency-Key": "00000000-0000-4000-8000-000000000505"},
+    "request": {"name": "Studio"},
+    "status": 201,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Studio",
+      "role": "owner",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "listProjects",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "Studio",
+          "role": "owner",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "updatedAt": "2026-12-13T10:00:00Z"
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "operationId": "getProject",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Studio",
+      "role": "owner",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "getProject",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 401,
+    "response": {"type": "about:blank", "title": "access expired", "status": 401, "code": "access_expired"}
+  },
+  {
+    "operationId": "getProject",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 403,
+    "response": {"type": "about:blank", "title": "forbidden", "status": 403, "code": "forbidden"}
+  },
+  {
+    "operationId": "grantAccess",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "request": {"email": "lev@example.test", "role": "viewer"},
+    "status": 200,
+    "response": {
+      "user": {"id": "00000000-0000-4000-8000-000000000008", "displayName": "Lev"},
+      "role": "viewer"
+    }
+  },
+  {
+    "operationId": "listMembers",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "user": {"id": "00000000-0000-4000-8000-000000000004", "displayName": "Ira"},
+          "role": "owner"
+        },
+        {
+          "user": {"id": "00000000-0000-4000-8000-000000000008", "displayName": "Lev"},
+          "role": "viewer"
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "operationId": "createAsset",
+    "parameters": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000510"
+    },
+    "request": {
+      "name": "Triangle",
+      "contentLength": 388,
+      "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7"
+    },
+    "status": 201,
+    "response": {
+      "asset": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "name": "Triangle",
+        "latestVersion": null,
+        "createdAt": "2026-12-13T10:00:00Z"
+      },
+      "version": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "assetId": "00000000-0000-4000-8000-000000000002",
+        "versionNumber": 1,
+        "status": "pending_upload",
+        "indexStatus": "missing_previews",
+        "createdAt": "2026-12-13T10:00:00Z"
+      },
+      "contentUrl": "/api/v1/asset-versions/00000000-0000-4000-8000-000000000003/content"
+    }
+  },
+  {
+    "operationId": "uploadAssetVersionContent",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "request": "triangle.glb",
+    "status": 202,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "assetId": "00000000-0000-4000-8000-000000000002",
+      "versionNumber": 1,
+      "status": "processing",
+      "indexStatus": "missing_previews",
+      "createdAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "uploadAssetVersionContent",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "request": "triangle.glb",
+    "status": 422,
+    "response": {
+      "type": "about:blank",
+      "title": "content mismatch",
+      "status": 422,
+      "code": "content_mismatch"
+    }
+  },
+  {
+    "operationId": "getAssetVersion",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "assetId": "00000000-0000-4000-8000-000000000002",
+      "versionNumber": 1,
+      "status": "ready",
+      "indexStatus": "ready",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "byteSize": 388,
+      "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+      "triangleCount": 1
+    }
+  },
+  {
+    "operationId": "downloadAssetVersionContent",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "status": 200,
+    "response": "triangle.glb"
+  },
+  {
+    "operationId": "uploadPreviews",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "request": {
+      "front": "front.png",
+      "back": "back.png",
+      "left": "left.png",
+      "right": "right.png",
+      "angled": "angled.png"
+    },
+    "status": 202,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "assetId": "00000000-0000-4000-8000-000000000002",
+      "versionNumber": 1,
+      "status": "ready",
+      "indexStatus": "queued",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "byteSize": 388,
+      "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+      "triangleCount": 1
+    }
+  },
+  {
+    "operationId": "downloadPreview",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003", "view": "angled"},
+    "status": 200,
+    "response": "angled.png"
+  },
+  {
+    "operationId": "listProjectAssets",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "name": "Triangle",
+          "latestVersion": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "assetId": "00000000-0000-4000-8000-000000000002",
+            "versionNumber": 1,
+            "status": "ready",
+            "indexStatus": "ready",
+            "createdAt": "2026-12-13T10:00:00Z",
+            "byteSize": 388,
+            "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+            "triangleCount": 1
+          },
+          "createdAt": "2026-12-13T10:00:00Z"
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "operationId": "getAsset",
+    "parameters": {"assetId": "00000000-0000-4000-8000-000000000002"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "name": "Triangle",
+      "latestVersion": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "assetId": "00000000-0000-4000-8000-000000000002",
+        "versionNumber": 1,
+        "status": "ready",
+        "indexStatus": "ready",
+        "createdAt": "2026-12-13T10:00:00Z",
+        "byteSize": 388,
+        "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+        "triangleCount": 1
+      },
+      "createdAt": "2026-12-13T10:00:00Z",
+      "versions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "assetId": "00000000-0000-4000-8000-000000000002",
+          "versionNumber": 1,
+          "status": "ready",
+          "indexStatus": "ready",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "byteSize": 388,
+          "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+          "triangleCount": 1
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "createAssetVersion",
+    "parameters": {
+      "assetId": "00000000-0000-4000-8000-000000000002",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000518"
+    },
+    "request": {
+      "contentLength": 388,
+      "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7"
+    },
+    "status": 201,
+    "response": {
+      "asset": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "name": "Triangle",
+        "latestVersion": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "assetId": "00000000-0000-4000-8000-000000000002",
+          "versionNumber": 1,
+          "status": "ready",
+          "indexStatus": "ready",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "byteSize": 388,
+          "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+          "triangleCount": 1
+        },
+        "createdAt": "2026-12-13T10:00:00Z"
+      },
+      "version": {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "assetId": "00000000-0000-4000-8000-000000000002",
+        "versionNumber": 2,
+        "status": "pending_upload",
+        "indexStatus": "missing_previews",
+        "createdAt": "2026-12-13T10:00:00Z"
+      },
+      "contentUrl": "/api/v1/asset-versions/00000000-0000-4000-8000-000000000009/content"
+    }
+  },
+  {
+    "operationId": "getAssetVersion",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000009"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "assetId": "00000000-0000-4000-8000-000000000002",
+      "versionNumber": 2,
+      "status": "failed",
+      "indexStatus": "missing_previews",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "failureCode": "invalid_glb"
+    }
+  },
+  {
+    "operationId": "createReviewSession",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000520"
+    },
+    "status": 201,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "hostId": "00000000-0000-4000-8000-000000000004",
+      "websocketUrl": "ws://localhost:8080/api/v1/sessions/00000000-0000-4000-8000-000000000005/ws",
+      "expiresAt": "2026-12-13T11:00:00Z"
+    }
+  },
+  {
+    "operationId": "getReviewSession",
+    "parameters": {"sessionId": "00000000-0000-4000-8000-000000000005"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "hostId": "00000000-0000-4000-8000-000000000004",
+      "websocketUrl": "ws://localhost:8080/api/v1/sessions/00000000-0000-4000-8000-000000000005/ws",
+      "expiresAt": "2026-12-13T11:00:00Z"
+    }
+  },
+  {
+    "operationId": "getReviewSession",
+    "parameters": {"sessionId": "00000000-0000-4000-8000-000000000005"},
+    "status": 409,
+    "response": {"type": "about:blank", "title": "session closed", "status": 409, "code": "session_closed"}
+  },
+  {
+    "operationId": "createAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000522"
+    },
+    "request": {
+      "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+      "body": "Check the normal"
+    },
+    "status": 201,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "authorId": "00000000-0000-4000-8000-000000000004",
+      "revision": 1,
+      "body": "Check the normal",
+      "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+      "createdAt": "2026-12-13T10:00:00Z",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "createAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000522"
+    },
+    "request": {
+      "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+      "body": "Check the normal"
+    },
+    "status": 409,
+    "response": {
+      "type": "about:blank",
+      "title": "version not ready",
+      "status": 409,
+      "code": "version_not_ready"
+    }
+  },
+  {
+    "operationId": "listAnnotations",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000003"},
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "assetVersionId": "00000000-0000-4000-8000-000000000003",
+          "authorId": "00000000-0000-4000-8000-000000000004",
+          "revision": 1,
+          "body": "Check the normal",
+          "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+          "createdAt": "2026-12-13T10:00:00Z",
+          "updatedAt": "2026-12-13T10:00:00Z"
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "operationId": "getAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "annotationId": "00000000-0000-4000-8000-000000000006"
+    },
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "authorId": "00000000-0000-4000-8000-000000000004",
+      "revision": 1,
+      "body": "Check the normal",
+      "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+      "createdAt": "2026-12-13T10:00:00Z",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "getAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "annotationId": "00000000-0000-4000-8000-000000000006"
+    },
+    "status": 404,
+    "response": {"type": "about:blank", "title": "not found", "status": 404, "code": "not_found"}
+  },
+  {
+    "operationId": "updateAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "annotationId": "00000000-0000-4000-8000-000000000006"
+    },
+    "request": {"expectedRevision": 1, "body": "Normal verified"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "authorId": "00000000-0000-4000-8000-000000000004",
+      "revision": 2,
+      "body": "Normal verified",
+      "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]},
+      "createdAt": "2026-12-13T10:00:00Z",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "updateAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "annotationId": "00000000-0000-4000-8000-000000000006"
+    },
+    "request": {"expectedRevision": 1, "body": "Old edit"},
+    "status": 409,
+    "response": {
+      "type": "about:blank",
+      "title": "revision conflict",
+      "status": 409,
+      "code": "revision_conflict"
+    }
+  },
+  {
+    "operationId": "deleteAnnotation",
+    "parameters": {
+      "versionId": "00000000-0000-4000-8000-000000000003",
+      "annotationId": "00000000-0000-4000-8000-000000000006",
+      "expectedRevision": 2
+    },
+    "status": 204
+  },
+  {
+    "operationId": "searchAssetsByText",
+    "request": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "query": "blue triangle",
+      "maxTriangles": 10
+    },
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "asset": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "name": "Triangle",
+            "latestVersion": {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "assetId": "00000000-0000-4000-8000-000000000002",
+              "versionNumber": 1,
+              "status": "ready",
+              "indexStatus": "ready",
+              "createdAt": "2026-12-13T10:00:00Z",
+              "byteSize": 388,
+              "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+              "triangleCount": 1
+            },
+            "createdAt": "2026-12-13T10:00:00Z"
+          },
+          "version": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "assetId": "00000000-0000-4000-8000-000000000002",
+            "versionNumber": 1,
+            "status": "ready",
+            "indexStatus": "ready",
+            "createdAt": "2026-12-13T10:00:00Z",
+            "byteSize": 388,
+            "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+            "triangleCount": 1
+          },
+          "score": 0.9
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "searchAssetsByText",
+    "request": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "query": "blue triangle",
+      "maxTriangles": 10
+    },
+    "status": 503,
+    "response": {
+      "type": "about:blank",
+      "title": "model unavailable",
+      "status": 503,
+      "code": "model_unavailable"
+    }
+  },
+  {
+    "operationId": "searchAssetsByImage",
+    "request": {"image": "front.png"},
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "asset": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "name": "Triangle",
+            "latestVersion": {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "assetId": "00000000-0000-4000-8000-000000000002",
+              "versionNumber": 1,
+              "status": "ready",
+              "indexStatus": "ready",
+              "createdAt": "2026-12-13T10:00:00Z",
+              "byteSize": 388,
+              "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+              "triangleCount": 1
+            },
+            "createdAt": "2026-12-13T10:00:00Z"
+          },
+          "version": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "assetId": "00000000-0000-4000-8000-000000000002",
+            "versionNumber": 1,
+            "status": "ready",
+            "indexStatus": "ready",
+            "createdAt": "2026-12-13T10:00:00Z",
+            "byteSize": 388,
+            "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+            "triangleCount": 1
+          },
+          "score": 0.9
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "searchSimilarAssets",
+    "request": {"assetVersionId": "00000000-0000-4000-8000-000000000003"},
+    "status": 200,
+    "response": {"items": []}
+  },
+  {
+    "operationId": "searchSimilarAssets",
+    "request": {"assetVersionId": "00000000-0000-4000-8000-000000000003"},
+    "status": 409,
+    "response": {"type": "about:blank", "title": "index not ready", "status": 409, "code": "index_not_ready"}
+  },
+  {
+    "operationId": "createGeneration",
+    "parameters": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000531"
+    },
+    "request": {"image": "front.png", "name": "New mesh"},
+    "status": 202,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "status": "queued",
+      "createdAt": "2026-12-13T10:00:00Z"
+    }
+  },
+  {
+    "operationId": "createGeneration",
+    "parameters": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000531"
+    },
+    "request": {"image": "front.png", "name": "New mesh"},
+    "status": 503,
+    "response": {
+      "type": "about:blank",
+      "title": "generation unavailable",
+      "status": 503,
+      "code": "generation_unavailable"
+    }
+  },
+  {
+    "operationId": "getGeneration",
+    "parameters": {"jobId": "00000000-0000-4000-8000-000000000007"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "status": "done",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "progress": 1,
+      "assetVersionId": "00000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "operationId": "getAssetVersion",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000010"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "assetId": "00000000-0000-4000-8000-000000000012",
+      "versionNumber": 1,
+      "status": "ready",
+      "indexStatus": "missing_previews",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "byteSize": 388,
+      "contentSha256": "d52b6bed6b9ea5f060af9bd8298d4767c700ba746e01d4f1170871df27b219f7",
+      "triangleCount": 1
+    }
+  },
+  {
+    "operationId": "downloadAssetVersionContent",
+    "parameters": {"versionId": "00000000-0000-4000-8000-000000000010"},
+    "status": 200,
+    "response": "triangle.glb"
+  },
+  {
+    "operationId": "listGenerations",
+    "parameters": {"projectId": "00000000-0000-4000-8000-000000000001"},
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "status": "running",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "progress": 0.45
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "status": "failed",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "progress": 0.45,
+          "failureCode": "generation_failed"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "status": "cancelled",
+          "createdAt": "2026-12-13T10:00:00Z",
+          "progress": 0.45
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "operationId": "cancelGeneration",
+    "parameters": {"jobId": "00000000-0000-4000-8000-000000000011"},
+    "status": 204
+  },
+  {
+    "operationId": "closeReviewSession",
+    "parameters": {"sessionId": "00000000-0000-4000-8000-000000000005"},
+    "status": 204
+  },
+  {
+    "operationId": "revokeAccess",
+    "parameters": {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "userId": "00000000-0000-4000-8000-000000000008"
+    },
+    "status": 204
+  },
+  {"operationId": "logout", "request": {"refreshToken": "rotated-example"}, "status": 204},
+  {"operationId": "getAiHealth", "status": 200, "response": {"status": "ok", "version": "0.2.0"}},
+  {
+    "operationId": "embedText",
+    "request": {"text": "blue triangle"},
+    "status": 200,
+    "response": {"spaceId": "fixture/v1", "dimension": 3, "vector": [0,0,1]}
+  },
+  {
+    "operationId": "embedImage",
+    "request": {"image": "front.png"},
+    "status": 200,
+    "response": {"spaceId": "fixture/v1", "dimension": 3, "vector": [0,0,1]}
+  },
+  {
+    "operationId": "embedPreviews",
+    "request": {
+      "front": "front.png",
+      "back": "back.png",
+      "left": "left.png",
+      "right": "right.png",
+      "angled": "angled.png"
+    },
+    "status": 200,
+    "response": {"spaceId": "fixture/v1", "dimension": 3, "vector": [0.6,0,0.8]}
+  },
+  {
+    "operationId": "generateGlb",
+    "request": {"image": "front.png", "jobId": "00000000-0000-4000-8000-000000000007"},
+    "status": 200,
+    "response": "triangle.glb"
+  },
+  {
+    "operationId": "embedText",
+    "request": {"text": "retry"},
+    "status": 503,
+    "response": {
+      "type": "about:blank",
+      "title": "model unavailable",
+      "status": 503,
+      "code": "model_unavailable"
+    }
+  },
+  {
+    "operationId": "getGeneration",
+    "parameters": {"jobId": "00000000-0000-4000-8000-000000000011"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "status": "running",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "progress": 0.45
+    }
+  },
+  {
+    "operationId": "getGeneration",
+    "parameters": {"jobId": "00000000-0000-4000-8000-000000000013"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "status": "failed",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "progress": 0.45,
+      "failureCode": "generation_failed"
+    }
+  },
+  {
+    "operationId": "getGeneration",
+    "parameters": {"jobId": "00000000-0000-4000-8000-000000000014"},
+    "status": 200,
+    "response": {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "status": "cancelled",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "progress": 0.45
+    }
+  }
+]

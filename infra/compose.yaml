@@ -11,7 +11,7 @@ services:
       - "${POCKETSCENE_POSTGRES_PORT:-5432}:5432"
     volumes:
       - pocketscene-postgres:/var/lib/postgresql/data
-      - ../server/migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
+      - ../server/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pocketscene} -d ${POSTGRES_DB:-pocketscene}"]
       interval: 5s

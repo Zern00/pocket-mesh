@@ -1,0 +1,216 @@
+openapi: 3.1.0
+info:
+  title: PocketScene Internal AI
+  version: 0.2.0
+  description: Private backend-to-worker contract. The worker receives bytes and has no access to the project database.
+servers:
+  - url: http://localhost:8090
+    description: Local development
+security:
+  - serviceAuth: []
+
+paths:
+  /health:
+    get:
+      operationId: getAiHealth
+      tags: [System]
+      summary: Check worker readiness
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /internal/embed/text:
+    post:
+      operationId: embedText
+      tags: [Embedding]
+      summary: Compute a normalized vector in the configured space
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TextInput' }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Embedding' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /internal/embed/images:
+    post:
+      operationId: embedPreviews
+      tags: [Embedding]
+      summary: Normalize each canonical view then return a normalized mean
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/PreviewPack' }
+            encoding:
+              front: {contentType: image/png}
+              back: {contentType: image/png}
+              left: {contentType: image/png}
+              right: {contentType: image/png}
+              angled: {contentType: image/png}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Embedding' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /internal/embed/image:
+    post:
+      operationId: embedImage
+      tags: [Embedding]
+      summary: Encode one reference image in the same space
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ImageInput' }
+            encoding:
+              image: {contentType: "image/png, image/jpeg"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Embedding' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /internal/generate:
+    post:
+      operationId: generateGlb
+      tags: [Generation]
+      summary: Optional synchronous worker call from the backend job runner
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/GenerateInput' }
+            encoding:
+              image: {contentType: "image/png, image/jpeg"}
+      responses:
+        "200":
+          description: OK
+          content:
+            model/gltf-binary:
+              schema: {type: string, format: binary}
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    serviceAuth: {type: http, scheme: bearer}
+  responses:
+    Unauthorized:
+      description: Authentication required or expired
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: Body exceeds the configured size limit
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedMedia:
+      description: Unsupported media type
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: Invalid input
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: Service or model unavailable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    UUID: {type: string, format: uuid}
+    Timestamp: {type: string, format: date-time}
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: {type: string, const: ok}
+        version: {type: string, minLength: 1}
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string, minLength: 1}
+        status: {type: integer, minimum: 400, maximum: 599}
+        code: {type: string, pattern: '^[a-z0-9_]+$'}
+        detail: {type: string}
+        traceId: {type: string}
+    Image:
+      type: string
+      format: binary
+      description: One PNG or JPEG file. No external URL.
+    PreviewPack:
+      type: object
+      additionalProperties: false
+      description: Canonical v1. Five opaque sRGB PNG files at 256 by 256 pixels, no UI.
+      required: [front, back, left, right, angled]
+      properties:
+        front: {type: string, format: binary}
+        back: {type: string, format: binary}
+        left: {type: string, format: binary}
+        right: {type: string, format: binary}
+        angled: {type: string, format: binary}
+    TextInput:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 500, pattern: '\S'}
+    ImageInput:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { $ref: '#/components/schemas/Image' }
+    GenerateInput:
+      type: object
+      additionalProperties: false
+      required: [jobId, image]
+      properties:
+        jobId: { $ref: '#/components/schemas/UUID' }
+        image: { $ref: '#/components/schemas/Image' }
+    Embedding:
+      type: object
+      required: [spaceId, dimension, vector]
+      description: Finite L2 unit vector. The space identifier includes model and preprocessing revisions.
+      properties:
+        spaceId: {type: string, pattern: '^[a-zA-Z0-9._/-]{1,128}$'}
+        dimension: {type: integer, minimum: 1, maximum: 16000}
+        vector:
+          type: array
+          minItems: 1
+          maxItems: 16000
+          items: {type: number, minimum: -1, maximum: 1}

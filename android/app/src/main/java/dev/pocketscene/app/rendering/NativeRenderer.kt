@@ -1,47 +1,26 @@
 package dev.pocketscene.app.rendering
 
 import android.view.Surface
-import java.io.Closeable
-
-internal class NativeRenderer : Closeable {
-    private var nativeHandle: Long = nativeCreate()
-
-    fun attachSurface(surface: Surface) {
-        val handle = nativeHandle
-        check(handle != 0L) { "Renderer is already closed" }
-        nativeAttachSurface(handle, surface)
+internal object NativeRenderer {
+    init {
+        System.loadLibrary("pocketscene-jni")
     }
 
-    fun detachSurface() {
-        val handle = nativeHandle
-        if (handle != 0L) {
-            nativeDetachSurface(handle)
-        }
-    }
+    @JvmStatic external fun create(cache: ByteArray?): Long
+    @JvmStatic external fun pipelineCache(handle: Long, limit: Int): ByteArray?
+    @JvmStatic external fun destroy(handle: Long)
+    @JvmStatic external fun surface(handle: Long, surface: Surface?, width: Int, height: Int): Boolean
+    @JvmStatic external fun render(handle: Long, angle: Float, output: Int, instances: Int, preferHDR: Boolean): Int
+    @JvmStatic external fun collect(handle: Long)
+    @JvmStatic external fun openModel(handle: Long, path: String): Boolean
+    @JvmStatic external fun cancelImport(handle: Long)
+    @JvmStatic external fun closeModel(handle: Long)
+    @JvmStatic external fun modelStats(handle: Long): LongArray
+    @JvmStatic external fun pollModel(handle: Long): Int
+    @JvmStatic external fun trimMemory(handle: Long)
 
-    override fun close() {
-        val handle = nativeHandle
-        if (handle != 0L) {
-            nativeHandle = 0L
-            nativeDestroy(handle)
-        }
-    }
+    fun status(): String = nativeStatus()
 
-    private companion object {
-        init {
-            System.loadLibrary("pocketscene-jni")
-        }
-
-        @JvmStatic
-        private external fun nativeCreate(): Long
-
-        @JvmStatic
-        private external fun nativeAttachSurface(handle: Long, surface: Surface)
-
-        @JvmStatic
-        private external fun nativeDetachSurface(handle: Long)
-
-        @JvmStatic
-        private external fun nativeDestroy(handle: Long)
-    }
+    @JvmStatic
+    private external fun nativeStatus(): String
 }

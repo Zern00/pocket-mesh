@@ -35,11 +35,15 @@ integration.
 
 ## Contract-first changes
 
-For a REST or WebSocket change:
+The [team handoff](team-handoff.md) lists the owners of the renderer,
+network client, backend, search UI and worker. For a contract change
+use the following sequence.
 
-1. Edit the relevant file under `schemas/`.
-2. Add or update examples and semantics in `schemas/README.md`.
-3. Run `python tools/validate_contracts.py`.
+1. Edit the public or private OpenAPI, directional WebSocket schema or shared type.
+2. Update `schemas/examples/` and semantics in `schemas/README.md`.
+   Check [Android integration](integration.md) for affected Kotlin adapters,
+   file lifetime, cancellation and frame identity. Both owners review the change.
+3. Run `python tools/validate_contracts.py` and `python tools/test_contract_mock.py`.
 4. Implement the server handler and domain operation.
 5. Implement or regenerate the client model.
 6. Add an integration test covering the request or event.
@@ -47,6 +51,38 @@ For a REST or WebSocket change:
 Before the first Android integration, incompatible changes may be made directly.
 After integration begins, breaking changes require either a migration window or
 a new API/protocol version.
+
+## C++ code style
+
+- Use PascalCase for project-defined functions and methods (`FunctionName`,
+  `CreateBuffer`) and for struct and class names (`CoolStructure`,
+  `CoolClass`). Keep prescribed names at external API and ABI boundaries,
+  such as `main` and JNI entry points.
+- Use lowerCamelCase for variables and object instances (`coolStructure`,
+  `vertexBuffer`). Private fields can use a trailing underscore (`device_`).
+- Place a space before pointer and reference declarators and attach the
+  declarator to the name (`void *data`, `CoolStructure &structure`,
+  `CoolStructure &&structure`).
+- Always use braces for the bodies of `if`, `else if`, `else` and loops,
+  including bodies containing a single statement. Put the statement on
+  its own line inside the block.
+
+```cpp
+struct CoolStructure {
+    bool enabled;
+    void *payload;
+};
+
+void *GetPayload(const CoolStructure &coolStructure) {
+    if (!coolStructure.enabled) {
+        return nullptr;
+    }
+    return coolStructure.payload;
+}
+```
+
+The repository's `.clang-format` applies pointer, reference and brace
+formatting. Check identifier naming during review.
 
 ## Local checks
 
@@ -58,6 +94,8 @@ cmake --build --preset dev
 ctest --preset dev
 ./gradlew :android:app:assembleDebug :android:app:testDebugUnitTest :android:app:lintDebug
 .venv/bin/python tools/validate_contracts.py
+.venv/bin/python tools/test_contract_mock.py
+bash tools/check_migrations.sh
 git diff --check
 ```
 
@@ -105,7 +143,10 @@ A change is done when:
 - CI passes;
 - temporary compatibility code has an explicit follow-up issue.
 
-## Initial delivery order
+## Integration order
+
+These are demo milestones. Backend and AI contributors can start independently
+using the shared data and loopback examples.
 
 ```text
 1. Local GLB load and render
@@ -115,7 +156,8 @@ A change is done when:
 5. Persistent annotations
 6. Realtime review session
 7. Semantic indexing and search
-8. Additional rendering backends
+8. Extended rendering capabilities
 ```
 
-Vulkan, Metal, advanced PBR, and image-to-3D must not block steps 1-7.
+The inspector can use OpenGL ES while the Vulkan path is in development.
+Advanced PBR and image-to-3D can proceed independently of steps 1-7.

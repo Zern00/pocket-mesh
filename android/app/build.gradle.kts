@@ -62,6 +62,8 @@ android {
         buildConfig = false
     }
 
+    sourceSets.getByName("test").resources.srcDir("../../schemas/examples")
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
