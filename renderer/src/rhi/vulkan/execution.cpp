@@ -838,11 +838,10 @@ struct VulkanEncoder final : Encoder {
                              Access::TransferWrite};
             Barrier(img, range, {}, write);
             auto size = w.GetExtent();
-            VkImageCopy region{{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                               {},
-                               {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                               {},
-                               {size.width, size.height, 1}};
+            VkImageCopy region{};
+            region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.dstSubresource = region.srcSubresource;
+            region.extent = {size.width, size.height, 1};
             vkCmdCopyImage(cmd, VKHandle(*w.target), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
             Barrier(img, range, write, {ImageLayout::Present});
