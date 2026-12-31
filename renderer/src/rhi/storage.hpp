@@ -31,6 +31,7 @@ class Storage : public RefCounted {
     virtual Ref<Sampler> NewSampler(const SamplerDesc &) = 0;
     virtual MemoryStats Stats() const noexcept { return stats_; }
     virtual void Trim() noexcept {}
+    virtual bool ExportCache(std::vector<std::byte> &) noexcept { return false; }
     bool IsOwner() const noexcept { return std::this_thread::get_id() == owner_; }
     bool Ready() const noexcept { return IsOwner() && Alive() && Current(); }
     bool Closed() const noexcept { return closed_; }

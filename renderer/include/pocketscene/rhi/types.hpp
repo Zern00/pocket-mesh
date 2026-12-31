@@ -2,9 +2,11 @@
 #include <array>
 #include <bitset>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 namespace pocketscene::rhi {
@@ -20,6 +22,8 @@ struct DeviceDesc {
     std::uint32_t framesInFlight = 2;
     DebugMode debug = DebugMode::Disabled;
     LogCallback logCallback = nullptr;
+    // Borrowed only during CreateDevice. Pass an intact, trusted driver snapshot.
+    std::span<const std::byte> pipelineCacheData{};
 };
 struct DeviceInfo {
     Backend backend = Backend::Auto;
@@ -33,9 +37,6 @@ enum class Extension {
     ComputeShader,
     StorageBuffer,
     StorageImage,
-    DrawIndirect,
-    MultiDrawIndirect,
-    IndependentBlend,
     NonSolidFill,
     SamplerAnisotropy,
     TextureView,
@@ -45,7 +46,6 @@ enum class Extension {
     DebugUtils,
     TimestampQueries,
     SwapchainMaintenance,
-    PresentScaling,
     Count
 };
 using ExtensionSet = std::bitset<static_cast<std::size_t>(Extension::Count)>;

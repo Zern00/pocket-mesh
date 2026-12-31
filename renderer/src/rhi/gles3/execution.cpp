@@ -304,7 +304,7 @@ struct GLEncoder final : Encoder {
     bool windowPass = false;
     Stages stages{};
     // Recording retains the referenced sets through GPU completion.
-    std::array<StoredSet *, 8> desiredSets{};
+    std::array<StoredSet::Version *, 8> desiredSets{};
     std::bitset<8> dirtySets, sampledSets;
     Input input{};
     Vertex vertices[16]{};

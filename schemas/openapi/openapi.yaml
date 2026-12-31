@@ -1,778 +1,1133 @@
 openapi: 3.1.0
 info:
   title: PocketScene Public API
-  version: 0.1.0
-  description: >-
-    Provisional contract between the mobile client and the C++ backend. Internal
-    AI and storage APIs are intentionally excluded.
+  version: 0.2.0
+  description: Provisional Android-to-backend contract. Local inspection does not require an account.
 servers:
   - url: http://localhost:8080
     description: Local development
-tags:
-  - name: System
-  - name: Auth
-  - name: Projects
-  - name: Assets
-  - name: Annotations
-  - name: Search
-  - name: Sessions
+security:
+  - bearerAuth: []
 
 paths:
   /health:
     get:
-      tags: [System]
       operationId: getHealth
+      tags: [System]
+      summary: Check service readiness
       security: []
       responses:
         "200":
-          description: Process is ready to receive requests.
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Health"
+              schema: { $ref: '#/components/schemas/Health' }
+        "503": { $ref: '#/components/responses/Unavailable' }
 
   /api/v1/auth/register:
     post:
-      tags: [Auth]
       operationId: register
+      tags: [Auth]
+      summary: Register and sign in
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
       responses:
         "201":
-          description: Account created.
+          description: Created
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokens"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationError"
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
   /api/v1/auth/login:
     post:
-      tags: [Auth]
       operationId: login
+      tags: [Auth]
+      summary: Sign in
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
+            schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
         "200":
-          description: Authentication succeeded.
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokens"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
   /api/v1/auth/refresh:
     post:
-      tags: [Auth]
       operationId: refreshToken
+      tags: [Auth]
+      summary: Rotate both tokens
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [refreshToken]
-              properties:
-                refreshToken:
-                  type: string
-                  minLength: 1
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
       responses:
         "200":
-          description: Tokens rotated.
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokens"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Revoke a refresh token even if the access token expired
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        "204":
+          description: Completed
+        "422": { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags: [Auth]
+      summary: Identify the signed-in user
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
 
   /api/v1/projects:
     get:
-      tags: [Projects]
       operationId: listProjects
+      tags: [Projects]
+      summary: List accessible projects
       parameters:
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Limit"
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
       responses:
         "200":
-          description: Projects visible to the current user.
+          description: OK
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Project"
-                  nextCursor:
-                    type: [string, "null"]
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+              schema: { $ref: '#/components/schemas/ProjectPage' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [Projects]
       operationId: createProject
+      tags: [Projects]
+      summary: Create project and owner membership
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/CreateProjectRequest"
+            schema: { $ref: '#/components/schemas/CreateProjectRequest' }
       responses:
         "201":
-          description: Project created.
+          description: Created
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Project"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "422":
-          $ref: "#/components/responses/ValidationError"
+              schema: { $ref: '#/components/schemas/Project' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
   /api/v1/projects/{projectId}:
     parameters:
-      - $ref: "#/components/parameters/ProjectId"
+      - { $ref: '#/components/parameters/ProjectId' }
     get:
-      tags: [Projects]
       operationId: getProject
+      tags: [Projects]
+      summary: Read project and own role
       responses:
         "200":
-          description: Project details.
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Project"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
+              schema: { $ref: '#/components/schemas/Project' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/projects/{projectId}/assets:
+  /api/v1/projects/{projectId}/members:
     parameters:
-      - $ref: "#/components/parameters/ProjectId"
+      - { $ref: '#/components/parameters/ProjectId' }
     get:
-      tags: [Assets]
-      operationId: listProjectAssets
+      operationId: listMembers
+      tags: [Projects]
+      summary: List members of this project
       parameters:
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Limit"
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
       responses:
         "200":
-          description: Assets in the project.
+          description: OK
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Asset"
-                  nextCursor:
-                    type: [string, "null"]
-        "403":
-          $ref: "#/components/responses/Forbidden"
+              schema: { $ref: '#/components/schemas/MemberPage' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
     post:
-      tags: [Assets]
-      operationId: createAsset
-      description: >-
-        Creates asset metadata and a pending first version. Upload the GLB bytes
-        through the returned content endpoint.
+      operationId: grantAccess
+      tags: [Projects]
+      summary: Owner grants or replaces an existing user's non-owner role
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAssetRequest"
+            schema: { $ref: '#/components/schemas/GrantAccessRequest' }
       responses:
-        "201":
-          description: Asset and pending version created.
+        "200":
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/CreateAssetResponse"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationError"
+              schema: { $ref: '#/components/schemas/Member' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/projects/{projectId}/members/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+      - { $ref: '#/components/parameters/UserId' }
+    delete:
+      operationId: revokeAccess
+      tags: [Projects]
+      summary: Owner removes a non-owner and closes their review connections
+      responses:
+        "204":
+          description: Completed
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/projects/{projectId}/assets:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      operationId: listProjectAssets
+      tags: [Assets]
+      summary: List project assets including pending uploads
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetPage' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createAsset
+      tags: [Assets]
+      summary: Reserve a new asset and its first pending version
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAssetRequest' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateAssetResponse' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
   /api/v1/assets/{assetId}:
     parameters:
-      - $ref: "#/components/parameters/AssetId"
+      - { $ref: '#/components/parameters/AssetId' }
     get:
-      tags: [Assets]
       operationId: getAsset
+      tags: [Assets]
+      summary: Get asset and version history, newest first
       responses:
         "200":
-          description: Asset metadata and versions.
+          description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AssetDetails"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
+              schema: { $ref: '#/components/schemas/AssetDetails' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/assets/{assetId}/versions:
+    parameters:
+      - { $ref: '#/components/parameters/AssetId' }
+    post:
+      operationId: createAssetVersion
+      tags: [Assets]
+      summary: Reserve the next immutable version of an existing asset
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateVersionRequest' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateAssetResponse' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/asset-versions/{versionId}:
+    parameters:
+      - { $ref: '#/components/parameters/VersionId' }
+    get:
+      operationId: getAssetVersion
+      tags: [Assets]
+      summary: Poll validation and indexing separately for the selected version
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetVersion' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
 
   /api/v1/asset-versions/{versionId}/content:
     parameters:
-      - $ref: "#/components/parameters/VersionId"
+      - { $ref: '#/components/parameters/VersionId' }
     put:
-      tags: [Assets]
       operationId: uploadAssetVersionContent
-      description: MVP upload path. The backend streams the body into storage.
+      tags: [Assets]
+      summary: Stream one complete GLB matching the reserved size and SHA-256
       requestBody:
         required: true
         content:
           model/gltf-binary:
-            schema:
-              type: string
-              format: binary
+            schema: {type: string, format: binary}
       responses:
         "202":
-          description: Content accepted for validation and processing.
+          description: Accepted
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AssetVersion"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "413":
-          description: Upload exceeds the configured limit.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+              schema: { $ref: '#/components/schemas/AssetVersion' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
     get:
-      tags: [Assets]
       operationId: downloadAssetVersionContent
+      tags: [Assets]
+      summary: Download the original bytes of a ready version for display or export
       responses:
         "200":
-          description: GLB contents.
+          description: OK
           content:
             model/gltf-binary:
-              schema:
-                type: string
-                format: binary
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
+              schema: {type: string, format: binary}
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/asset-versions/{versionId}/previews:
+    parameters:
+      - { $ref: '#/components/parameters/VersionId' }
+    put:
+      operationId: uploadPreviews
+      tags: [Indexing]
+      summary: Atomically upload five canonical PNGs and enqueue indexing
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/PreviewPack' }
+            encoding:
+              front: {contentType: image/png}
+              back: {contentType: image/png}
+              left: {contentType: image/png}
+              right: {contentType: image/png}
+              angled: {contentType: image/png}
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetVersion' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/asset-versions/{versionId}/previews/{view}:
+    parameters:
+      - { $ref: '#/components/parameters/VersionId' }
+      - { $ref: '#/components/parameters/View' }
+    get:
+      operationId: downloadPreview
+      tags: [Indexing]
+      summary: Read one canonical preview
+      responses:
+        "200":
+          description: OK
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
 
   /api/v1/asset-versions/{versionId}/annotations:
     parameters:
-      - $ref: "#/components/parameters/VersionId"
+      - { $ref: '#/components/parameters/VersionId' }
     get:
-      tags: [Annotations]
       operationId: listAnnotations
+      tags: [Annotations]
+      summary: List annotations for this exact version
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
       responses:
         "200":
-          description: Persistent annotations for this exact asset version.
+          description: OK
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Annotation"
-        "403":
-          $ref: "#/components/responses/Forbidden"
+              schema: { $ref: '#/components/schemas/AnnotationPage' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
     post:
-      tags: [Annotations]
       operationId: createAnnotation
+      tags: [Annotations]
+      summary: Commit a surface note before broadcasting its invalidation
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAnnotationRequest"
+            schema: { $ref: '#/components/schemas/CreateAnnotationRequest' }
       responses:
         "201":
-          description: Annotation committed and ready to broadcast.
+          description: Created
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Annotation"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationError"
+              schema: { $ref: '#/components/schemas/Annotation' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/search/text:
-    post:
-      tags: [Search]
-      operationId: searchAssetsByText
+  /api/v1/asset-versions/{versionId}/annotations/{annotationId}:
+    parameters:
+      - { $ref: '#/components/parameters/VersionId' }
+      - { $ref: '#/components/parameters/AnnotationId' }
+    get:
+      operationId: getAnnotation
+      tags: [Annotations]
+      summary: Fetch an annotation after a realtime event
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Annotation' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateAnnotation
+      tags: [Annotations]
+      summary: Edit the text at the expected revision
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/TextSearchRequest"
+            schema: { $ref: '#/components/schemas/UpdateAnnotationRequest' }
       responses:
         "200":
-          description: Ranked assets visible to the current user.
+          description: OK
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/SearchResult"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-        "503":
-          description: Search model is temporarily unavailable.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+              schema: { $ref: '#/components/schemas/Annotation' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+    delete:
+      operationId: deleteAnnotation
+      tags: [Annotations]
+      summary: Remove an annotation at the expected revision
+      parameters:
+        - { $ref: '#/components/parameters/ExpectedRevision' }
+      responses:
+        "204":
+          description: Completed
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
 
   /api/v1/asset-versions/{versionId}/sessions:
     parameters:
-      - $ref: "#/components/parameters/VersionId"
+      - { $ref: '#/components/parameters/VersionId' }
     post:
-      tags: [Sessions]
       operationId: createReviewSession
+      tags: [Review]
+      summary: Open a session pinned to a ready version
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
       responses:
         "201":
-          description: Review session created.
+          description: Created
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewSession"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
+              schema: { $ref: '#/components/schemas/ReviewSession' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/sessions/{sessionId}:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    get:
+      operationId: getReviewSession
+      tags: [Review]
+      summary: Resolve a shared session ID after checking membership
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewSession' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: closeReviewSession
+      tags: [Review]
+      summary: Host or project owner closes a review for all participants
+      responses:
+        "204":
+          description: Completed
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/search/text:
+    post:
+      operationId: searchAssetsByText
+      tags: [Search]
+      summary: Rank accessible indexed versions by text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TextSearchRequest' }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResults' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/search/similar:
+    post:
+      operationId: searchSimilarAssets
+      tags: [Search]
+      summary: Find other assets using a visible indexed source version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SimilarSearchRequest' }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResults' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/search/image:
+    post:
+      operationId: searchAssetsByImage
+      tags: [Search]
+      summary: Rank assets by query image
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ImageSearchRequest' }
+            encoding:
+              image: {contentType: "image/png, image/jpeg"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResults' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/projects/{projectId}/generations:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    post:
+      operationId: createGeneration
+      tags: [Generation]
+      summary: Optional image-to-GLB job for an editor
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/GenerationRequest' }
+            encoding:
+              image: {contentType: "image/png, image/jpeg"}
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationJob' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "413": { $ref: '#/components/responses/TooLarge' }
+        "415": { $ref: '#/components/responses/UnsupportedMedia' }
+        "422": { $ref: '#/components/responses/ValidationError' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+    get:
+      operationId: listGenerations
+      tags: [Generation]
+      summary: Recover your jobs after restart
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationPage' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/generations/{jobId}:
+    parameters:
+      - { $ref: '#/components/parameters/JobId' }
+    get:
+      operationId: getGeneration
+      tags: [Generation]
+      summary: Poll a job until terminal state
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationJob' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: cancelGeneration
+      tags: [Generation]
+      summary: Cancel an unfinished job and discard late results
+      responses:
+        "204":
+          description: Completed
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
 
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  responses:
+    BadRequest:
+      description: Malformed request or invalid cursor
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Authentication required or expired
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Insufficient project permissions
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Resource missing
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: State or revision conflict
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: Body exceeds the configured size limit
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedMedia:
+      description: Unsupported media type
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: Invalid input
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: Service or model unavailable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
   parameters:
     ProjectId:
       name: projectId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: { $ref: '#/components/schemas/UUID' }
     AssetId:
       name: assetId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: { $ref: '#/components/schemas/UUID' }
     VersionId:
       name: versionId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: { $ref: '#/components/schemas/UUID' }
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    AnnotationId:
+      name: annotationId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Reuse the same UUID and payload when retrying a create operation.
+      schema: { $ref: '#/components/schemas/UUID' }
+    ExpectedRevision:
+      name: expectedRevision
+      in: query
+      required: true
+      schema: {type: integer, minimum: 1}
     Cursor:
       name: cursor
       in: query
-      required: false
-      schema:
-        type: string
+      schema: {type: string, minLength: 1}
     Limit:
       name: limit
       in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 20
-
-  responses:
-    Unauthorized:
-      description: Authentication is missing or invalid.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-    Forbidden:
-      description: The current user cannot access this resource.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-    NotFound:
-      description: Resource not found.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-    Conflict:
-      description: Request conflicts with current resource state.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-    ValidationError:
-      description: Request validation failed.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    View:
+      name: view
+      in: path
+      required: true
+      schema: {type: string, enum: [front, back, left, right, angled]}
   schemas:
+    UUID: {type: string, format: uuid}
+    Timestamp: {type: string, format: date-time}
     Health:
       type: object
-      additionalProperties: false
       required: [status, version]
       properties:
-        status:
-          type: string
-          enum: [ok]
-        version:
-          type: string
-
+        status: {type: string, const: ok}
+        version: {type: string, minLength: 1}
     Problem:
       type: object
-      additionalProperties: false
       required: [type, title, status, code]
       properties:
-        type:
-          type: string
-          format: uri-reference
-        title:
-          type: string
-        status:
-          type: integer
-          minimum: 400
-          maximum: 599
-        code:
-          type: string
-          pattern: "^[a-z0-9_]+$"
-        detail:
-          type: string
-        traceId:
-          type: string
-
+        type: {type: string, format: uri-reference}
+        title: {type: string, minLength: 1}
+        status: {type: integer, minimum: 400, maximum: 599}
+        code: {type: string, pattern: '^[a-z0-9_]+$'}
+        detail: {type: string}
+        traceId: {type: string}
+    Image:
+      type: string
+      format: binary
+      description: One PNG or JPEG file. No external URL.
+    PreviewPack:
+      type: object
+      additionalProperties: false
+      description: Canonical v1. Five opaque sRGB PNG files at 256 by 256 pixels, no UI.
+      required: [front, back, left, right, angled]
+      properties:
+        front: {type: string, format: binary}
+        back: {type: string, format: binary}
+        left: {type: string, format: binary}
+        right: {type: string, format: binary}
+        angled: {type: string, format: binary}
     RegisterRequest:
       type: object
       additionalProperties: false
       required: [email, password, displayName]
       properties:
-        email:
-          type: string
-          format: email
-          maxLength: 320
-        password:
-          type: string
-          minLength: 10
-          maxLength: 128
-        displayName:
-          type: string
-          minLength: 1
-          maxLength: 80
-
+        email: {type: string, format: email, maxLength: 320}
+        password: {type: string, minLength: 10, maxLength: 128, writeOnly: true}
+        displayName: {type: string, minLength: 1, maxLength: 80}
     LoginRequest:
       type: object
       additionalProperties: false
       required: [email, password]
       properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          minLength: 1
-
-    AuthTokens:
+        email: {type: string, format: email, maxLength: 320}
+        password: {type: string, minLength: 1, maxLength: 128, writeOnly: true}
+    RefreshRequest:
       type: object
       additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: {type: string, minLength: 1}
+    AuthTokens:
+      type: object
       required: [accessToken, refreshToken, expiresInSeconds]
       properties:
-        accessToken:
-          type: string
-        refreshToken:
-          type: string
-        expiresInSeconds:
-          type: integer
-          minimum: 1
-
+        accessToken: {type: string, minLength: 1}
+        refreshToken: {type: string, minLength: 1}
+        expiresInSeconds: {type: integer, minimum: 1}
+    User:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        displayName: {type: string, minLength: 1, maxLength: 80}
+    Role: {type: string, enum: [owner, editor, viewer]}
+    GrantAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: {type: string, format: email, maxLength: 320}
+        role: {type: string, enum: [editor, viewer]}
+    Member:
+      type: object
+      required: [user, role]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        role: { $ref: '#/components/schemas/Role' }
     CreateProjectRequest:
       type: object
       additionalProperties: false
       required: [name]
       properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-
+        name: {type: string, minLength: 1, maxLength: 120}
     Project:
       type: object
-      additionalProperties: false
       required: [id, name, role, createdAt, updatedAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        role:
-          type: string
-          enum: [owner, editor, viewer]
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
+        id: { $ref: '#/components/schemas/UUID' }
+        name: {type: string, minLength: 1, maxLength: 120}
+        role: { $ref: '#/components/schemas/Role' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    Sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    AssetName: {type: string, minLength: 1, maxLength: 255}
     CreateAssetRequest:
       type: object
       additionalProperties: false
       required: [name, contentLength, contentSha256]
       properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-        contentLength:
-          type: integer
-          minimum: 1
-        contentSha256:
-          type: string
-          pattern: "^[a-fA-F0-9]{64}$"
-
+        name: { $ref: '#/components/schemas/AssetName' }
+        contentLength: {type: integer, minimum: 1, maximum: 9223372036854775807}
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
+    CreateVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [contentLength, contentSha256]
+      properties:
+        contentLength: {type: integer, minimum: 1, maximum: 9223372036854775807}
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
     CreateAssetResponse:
       type: object
-      additionalProperties: false
       required: [asset, version, contentUrl]
       properties:
-        asset:
-          $ref: "#/components/schemas/Asset"
-        version:
-          $ref: "#/components/schemas/AssetVersion"
-        contentUrl:
-          type: string
-          format: uri-reference
-
+        asset: { $ref: '#/components/schemas/Asset' }
+        version: { $ref: '#/components/schemas/AssetVersion' }
+        contentUrl: {type: string, pattern: '^/api/v1/asset-versions/[a-f0-9-]{36}/content$'}
     Asset:
       type: object
-      additionalProperties: false
       required: [id, projectId, name, latestVersion, createdAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        projectId:
-          type: string
-          format: uuid
-        name:
-          type: string
+        id: { $ref: '#/components/schemas/UUID' }
+        projectId: { $ref: '#/components/schemas/UUID' }
+        name: { $ref: '#/components/schemas/AssetName' }
         latestVersion:
+          description: Highest numbered ready version. A pending upload does not hide a ready version.
           anyOf:
-            - $ref: "#/components/schemas/AssetVersion"
-            - type: "null"
-        createdAt:
-          type: string
-          format: date-time
-
+            - { $ref: '#/components/schemas/ReadyVersion' }
+            - {type: "null"}
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
     AssetDetails:
-      type: object
-      additionalProperties: false
-      required: [id, projectId, name, latestVersion, createdAt, versions]
-      properties:
-        id:
-          type: string
-          format: uuid
-        projectId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        latestVersion:
-          anyOf:
-            - $ref: "#/components/schemas/AssetVersion"
-            - type: "null"
-        createdAt:
-          type: string
-          format: date-time
-        versions:
-          type: array
-          items:
-            $ref: "#/components/schemas/AssetVersion"
-
+      allOf:
+        - { $ref: '#/components/schemas/Asset' }
+        - type: object
+          required: [versions]
+          properties:
+            versions: {type: array, items: { $ref: '#/components/schemas/AssetVersion' }}
     AssetVersion:
       type: object
-      additionalProperties: false
-      required: [id, assetId, versionNumber, status, createdAt]
+      required: [id, assetId, versionNumber, status, indexStatus, createdAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        assetId:
-          type: string
-          format: uuid
-        versionNumber:
-          type: integer
-          minimum: 1
-        status:
-          type: string
-          enum: [pending_upload, processing, ready, failed]
-        byteSize:
-          type: [integer, "null"]
-          minimum: 0
-        contentSha256:
-          type: [string, "null"]
-        createdAt:
-          type: string
-          format: date-time
-
+        id: { $ref: '#/components/schemas/UUID' }
+        assetId: { $ref: '#/components/schemas/UUID' }
+        versionNumber: {type: integer, minimum: 1}
+        status: {type: string, enum: [pending_upload, processing, ready, failed]}
+        indexStatus: {type: string, enum: [missing_previews, queued, processing, ready, failed]}
+        byteSize: {type: integer, minimum: 1}
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
+        triangleCount: {type: integer, minimum: 0}
+        failureCode: {type: string, pattern: '^[a-z0-9_]+$'}
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      allOf:
+        - if: {properties: {status: {const: ready}}}
+          then: {required: [byteSize, contentSha256, triangleCount]}
+          else: {properties: {indexStatus: {const: missing_previews}}}
+        - if: {properties: {status: {const: failed}}}
+          then: {required: [failureCode]}
+          else: {not: {required: [failureCode]}}
+    ReadyVersion:
+      allOf:
+        - { $ref: '#/components/schemas/AssetVersion' }
+        - {properties: {status: {const: ready}}}
     SurfaceAnchor:
       type: object
       additionalProperties: false
       required: [nodeIndex, primitiveIndex, triangleIndex, barycentric]
       properties:
-        nodeIndex:
-          type: integer
-          minimum: 0
-        primitiveIndex:
-          type: integer
-          minimum: 0
-        triangleIndex:
-          type: integer
-          minimum: 0
+        nodeIndex: {type: integer, minimum: 0, maximum: 2147483647}
+        primitiveIndex: {type: integer, minimum: 0, maximum: 2147483647}
+        triangleIndex: {type: integer, minimum: 0, maximum: 2147483647}
         barycentric:
           type: array
           minItems: 3
           maxItems: 3
-          items:
-            type: number
-            minimum: 0
-            maximum: 1
-
+          items: {type: number, minimum: 0, maximum: 1}
+    AnnotationBody: {type: string, minLength: 1, maxLength: 4000, pattern: '\S'}
     CreateAnnotationRequest:
       type: object
       additionalProperties: false
       required: [anchor, body]
       properties:
-        anchor:
-          $ref: "#/components/schemas/SurfaceAnchor"
-        body:
-          type: string
-          minLength: 1
-          maxLength: 4000
-
-    Annotation:
+        anchor: { $ref: '#/components/schemas/SurfaceAnchor' }
+        body: { $ref: '#/components/schemas/AnnotationBody' }
+    UpdateAnnotationRequest:
       type: object
       additionalProperties: false
-      required: [id, assetVersionId, authorId, anchor, body, createdAt, updatedAt]
+      required: [expectedRevision, body]
       properties:
-        id:
-          type: string
-          format: uuid
-        assetVersionId:
-          type: string
-          format: uuid
-        authorId:
-          type: string
-          format: uuid
-        anchor:
-          $ref: "#/components/schemas/SurfaceAnchor"
-        body:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
+        expectedRevision: {type: integer, minimum: 1}
+        body: { $ref: '#/components/schemas/AnnotationBody' }
+    Annotation:
+      type: object
+      required: [id, assetVersionId, authorId, revision, anchor, body, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        assetVersionId: { $ref: '#/components/schemas/UUID' }
+        authorId: { $ref: '#/components/schemas/UUID' }
+        revision: {type: integer, minimum: 1}
+        anchor: { $ref: '#/components/schemas/SurfaceAnchor' }
+        body: { $ref: '#/components/schemas/AnnotationBody' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    ReviewSession:
+      type: object
+      required: [id, assetVersionId, hostId, websocketUrl, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        assetVersionId: { $ref: '#/components/schemas/UUID' }
+        hostId: { $ref: '#/components/schemas/UUID' }
+        websocketUrl: {type: string, format: uri, pattern: '^wss?://[^?#]+/api/v1/sessions/[a-f0-9-]{36}/ws$'}
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
     TextSearchRequest:
       type: object
       additionalProperties: false
       required: [query]
       properties:
-        query:
-          type: string
-          minLength: 1
-          maxLength: 500
-        projectId:
-          type: string
-          format: uuid
-        maxTriangles:
-          type: integer
-          minimum: 1
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-
+        query: {type: string, minLength: 1, maxLength: 500, pattern: '\S'}
+        projectId: { $ref: '#/components/schemas/UUID' }
+        maxTriangles: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 20}
+    SimilarSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [assetVersionId]
+      properties:
+        assetVersionId: { $ref: '#/components/schemas/UUID' }
+        projectId: { $ref: '#/components/schemas/UUID' }
+        maxTriangles: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 20}
+    ImageSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { $ref: '#/components/schemas/Image' }
+        projectId: { $ref: '#/components/schemas/UUID' }
+        maxTriangles: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 20}
+    SearchResults:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/SearchResult' }}
     SearchResult:
       type: object
-      additionalProperties: false
-      required: [asset, score]
+      required: [asset, version, score]
       properties:
-        asset:
-          $ref: "#/components/schemas/Asset"
-        score:
-          type: number
-          minimum: 0
-          maximum: 1
-
-    ReviewSession:
+        asset: { $ref: '#/components/schemas/Asset' }
+        version:
+          allOf:
+            - { $ref: '#/components/schemas/ReadyVersion' }
+            - {properties: {indexStatus: {const: ready}}}
+        score: {type: number, minimum: 0, maximum: 1}
+    GenerationRequest:
       type: object
       additionalProperties: false
-      required: [id, assetVersionId, websocketUrl, expiresAt]
+      required: [image, name]
       properties:
-        id:
-          type: string
-          format: uuid
-        assetVersionId:
-          type: string
-          format: uuid
-        websocketUrl:
-          type: string
-          format: uri
-        expiresAt:
-          type: string
-          format: date-time
-
-security:
-  - bearerAuth: []
+        image: { $ref: '#/components/schemas/Image' }
+        name: { $ref: '#/components/schemas/AssetName' }
+    GenerationJob:
+      type: object
+      required: [id, projectId, status, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        projectId: { $ref: '#/components/schemas/UUID' }
+        status: {type: string, enum: [queued, running, postprocessing, done, failed, cancelled]}
+        progress: {type: number, minimum: 0, maximum: 1}
+        assetVersionId: { $ref: '#/components/schemas/UUID' }
+        failureCode: {type: string, pattern: '^[a-z0-9_]+$'}
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+      allOf:
+        - if: {properties: {status: {const: done}}}
+          then: {required: [assetVersionId], properties: {progress: {const: 1}}}
+          else: {not: {required: [assetVersionId]}}
+        - if: {properties: {status: {const: failed}}}
+          then: {required: [failureCode]}
+          else: {not: {required: [failureCode]}}
+    ProjectPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/Project' }}
+        nextCursor: {type: [string, "null"], minLength: 1}
+    AssetPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/Asset' }}
+        nextCursor: {type: [string, "null"], minLength: 1}
+    MemberPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/Member' }}
+        nextCursor: {type: [string, "null"], minLength: 1}
+    AnnotationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/Annotation' }}
+        nextCursor: {type: [string, "null"], minLength: 1}
+    GenerationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/GenerationJob' }}
+        nextCursor: {type: [string, "null"], minLength: 1}

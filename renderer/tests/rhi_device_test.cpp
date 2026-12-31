@@ -146,15 +146,39 @@ int Probe(std::string_view mode) {
             "color as depth");
     auto buffer = device->CreateBuffer({.size = 16, .usage = BufferUsage::Uniform});
     Require(buffer && buffer->GetDesc().size == 16, "Android probe failed");
+    std::vector<std::byte> snapshot;
+    Require(device->GetPipelineCacheData(snapshot) == (requested == Backend::Vulkan),
+            "unexpected pipeline cache support");
+    if (requested == Backend::Vulkan) {
+        Require(snapshot.size() >= 32, "incomplete Vulkan cache header");
+    }
     device.reset();
     buffer.Reset();
     Require(errors == 0, "unexpected validation error");
-    device =
-        CreateDevice({.backend = requested, .debug = DebugMode::Disabled, .logCallback = Sink});
+    device = CreateDevice({.backend = requested,
+                           .debug = DebugMode::Disabled,
+                           .logCallback = Sink,
+                           .pipelineCacheData = snapshot});
     Require(device && !device->SupportsExtension(Extension::DebugUtils) &&
                 !device->GetInfo().validationLayer,
             "debug still enabled");
+    Require(device->GetDesc().pipelineCacheData.empty(), "device retained borrowed cache data");
     device.reset();
+    if (requested == Backend::Vulkan) {
+        const auto original = snapshot[16];
+        snapshot[16] ^= std::byte{1};
+        for (auto size : {snapshot.size(), std::size_t{8}}) {
+            auto fresh = CreateDevice({.backend = requested,
+                                       .debug = DebugMode::Validation,
+                                       .logCallback = Sink,
+                                       .pipelineCacheData = std::span(snapshot).first(size)});
+            std::vector<std::byte> replacement;
+            Require(fresh && fresh->GetPipelineCacheData(replacement) && replacement.size() >= 32 &&
+                        replacement[16] == original,
+                    "foreign or incomplete cache prevented startup");
+        }
+        Require(errors == 0, "pipeline cache validation error");
+    }
     if (mode != "fallback") {
         auto automatic = CreateDevice({.debug = DebugMode::Debug, .logCallback = Sink});
         Require(automatic && !automatic->GetInfo().validationLayer,

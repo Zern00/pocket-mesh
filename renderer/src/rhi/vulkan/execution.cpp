@@ -1,5 +1,8 @@
 #include "../execution.hpp"
 #include "context.hpp"
+#include "pocketscene/core/profiling.hpp"
+#include <map>
+#include <unordered_map>
 #ifdef __ANDROID__
 #include <android/native_window.h>
 #include <vulkan/vulkan_android.h>
@@ -166,6 +169,7 @@ VkAccessFlags AccessMask(Access bits) {
     }
     return result;
 }
+#include "descriptor_pool.inl"
 struct Pipeline final : NativePipeline {
     VkDevice device{};
     std::vector<VkDescriptorSetLayout> sets;
@@ -181,6 +185,7 @@ struct Pipeline final : NativePipeline {
         }
     }
 };
+struct Caches;
 struct Stage final : ProgramStage {
     using ProgramStage::ProgramStage;
     Pipeline *native = nullptr;
@@ -194,16 +199,37 @@ struct Stage final : ProgramStage {
         }
     }
 #else
-#include "pipeline_stage.inl"
+    VkShaderModule module{};
+    std::weak_ptr<Caches> caches;
+    void DestroyNative() noexcept override;
+    VkPipelineShaderStageCreateInfo Describe() const {
+        VkPipelineShaderStageCreateInfo i{};
+        i.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        i.stage = VkShaderStageFlagBits(ShaderFlags(stage));
+        i.module = module;
+        i.pName = "main";
+        return i;
+    }
 #endif
 };
+#ifndef POCKETSCENE_TEST_SHADER_OBJECTS
+#include "pipeline_stage.inl"
+#endif
 struct VulkanDriver final : Driver {
+    DescriptorAllocator allocator;
+    void Trim() noexcept override {
+        allocator.Trim();
+#ifndef POCKETSCENE_TEST_SHADER_OBJECTS
+        caches->Trim();
+#endif
+    }
     Storage &storage;
     vk::VulkanContext &context;
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
     DispatchTable fn;
     VulkanDriver(Storage &s, vk::VulkanContext &c) : storage(s), context(c), fn(c.device) {}
 #else
+    std::shared_ptr<Caches> caches = std::make_shared<Caches>(context);
     VulkanDriver(Storage &s, vk::VulkanContext &c) : storage(s), context(c) {}
 #endif
     Ref<Shader> Compile(const ShaderDesc &d) override {
@@ -265,6 +291,7 @@ struct VulkanDriver final : Driver {
         CheckVk(fn.CreateShadersEXT(device, 1, &info, nullptr, &stage->shader),
                 "Create Shader Object");
 #else
+        stage->caches = caches;
         VkShaderModuleCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
         info.codeSize = code.size_bytes();
@@ -292,17 +319,25 @@ struct VulkanEncoder final : Encoder {
     VkCommandBuffer cmd{};
     VkFence fence{};
     VkSemaphore acquired{};
-    std::vector<VkDescriptorPool> descriptors;
-    std::size_t used = 0;
+    DescriptorAllocator &allocator;
+    std::vector<std::shared_ptr<Lease>> leases;
+    void ReleaseRecording() noexcept override {
+        leases.clear();
+#ifndef POCKETSCENE_TEST_SHADER_OBJECTS
+        retained.clear();
+#endif
+    }
     Stage *stage = nullptr;
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
     unsigned count = 0;
     VkSampleCountFlagBits samples{};
     explicit VulkanEncoder(VulkanDriver &driver)
-        : ctx(driver.context), fn(driver.fn), device(ctx.device) {}
+        : ctx(driver.context), fn(driver.fn), device(ctx.device), allocator(driver.allocator) {}
 #else
 #include "render_pass.inl"
-    explicit VulkanEncoder(VulkanDriver &driver) : ctx(driver.context), device(ctx.device) {}
+    explicit VulkanEncoder(VulkanDriver &driver)
+        : ctx(driver.context), device(ctx.device), allocator(driver.allocator),
+          caches(*driver.caches) {}
 #endif
     ~VulkanEncoder() override {
         if (pool) {
@@ -313,9 +348,6 @@ struct VulkanEncoder final : Encoder {
         }
         if (acquired) {
             vkDestroySemaphore(device, acquired, nullptr);
-        }
-        for (auto p : descriptors) {
-            vkDestroyDescriptorPool(device, p, nullptr);
         }
     }
     void Begin() override {
@@ -340,17 +372,14 @@ struct VulkanEncoder final : Encoder {
             if (acquired) {
                 vkDestroySemaphore(device, std::exchange(acquired, VK_NULL_HANDLE), nullptr);
             }
-            for (auto p : descriptors) {
-                CheckVk(vkResetDescriptorPool(device, p, 0), "Reset descriptors");
-            }
         }
 #ifndef POCKETSCENE_TEST_SHADER_OBJECTS
-        passes.clear();
+        pass = VK_NULL_HANDLE;
         key = {};
         fragment = nullptr;
 #endif
         stage = nullptr;
-        used = 0;
+
         started = false;
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -392,69 +421,60 @@ struct VulkanEncoder final : Encoder {
         CheckVk(result, "Completion fence");
         return true;
     }
-    VkDescriptorSet Allocate(VkDescriptorSetLayout layout) {
-        for (;;) {
-            if (used == descriptors.size()) {
-                VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 256},
-                                                {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 256},
-                                                {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 256},
-                                                {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 256}};
-                VkDescriptorPoolCreateInfo info{};
-                info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-                info.maxSets = 128;
-                info.poolSizeCount = 4;
-                info.pPoolSizes = sizes;
-                descriptors.push_back({});
-                CheckVk(vkCreateDescriptorPool(device, &info, nullptr, &descriptors.back()),
-                        "Create descriptor pool");
-            }
-            VkDescriptorSetAllocateInfo a{};
-            a.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-            a.descriptorPool = descriptors[used];
-            a.pSetLayouts = &layout;
-            a.descriptorSetCount = 1;
-            VkDescriptorSet set{};
-            auto status = vkAllocateDescriptorSets(device, &a, &set);
-            if (status == VK_ERROR_OUT_OF_POOL_MEMORY || status == VK_ERROR_FRAGMENTED_POOL) {
-                Require(++used < 64, "Descriptor pool limit");
-                continue;
-            }
-            CheckVk(status, "Allocate descriptor set");
-            return set;
-        }
-    }
     void Bind(Descriptors d) {
-        VkDescriptorSet set = Allocate(stage->native->sets[d.index]);
-        for (auto &slot : d.set->slots_) {
-            auto &entries = d.set->GetLayout().GetDesc().bindings;
-            auto it = std::ranges::find(entries, slot.binding, &BindingDesc::binding);
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = set;
-            write.dstBinding = slot.binding;
-            write.dstArrayElement = slot.element;
-            write.descriptorType = Descriptor(it->type);
-            write.descriptorCount = 1;
-            VkDescriptorBufferInfo buf{};
-            VkDescriptorImageInfo image{};
-            if (auto *b = dynamic_cast<Buffer *>(slot.resource.Get())) {
-                buf = {VKHandle(*b), slot.offset, slot.size};
-                write.pBufferInfo = &buf;
-            } else {
-                auto &v = static_cast<ImageView &>(*slot.resource);
-                image.imageView = VKHandle(v);
-                image.imageLayout = it->type == DescriptorType::StorageImage
-                                        ? VK_IMAGE_LAYOUT_GENERAL
-                                    : v.GetImage().GetLayout() == ImageLayout::DepthReadOnly
-                                        ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-                                        : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                if (slot.sampler) {
-                    image.sampler = VKHandle(*slot.sampler);
+        auto &version = *d.set;
+        auto lease = std::static_pointer_cast<Lease>(version.native);
+        auto layoutOf = [](ImageView &view) {
+            return view.GetImage().GetLayout() == ImageLayout::DepthReadOnly
+                       ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        };
+        // A depth texture may be bound under either of two legal sampled layouts.
+        if (lease) {
+            for (auto [view, layout] : lease->depthViews) {
+                if (layoutOf(*view) != layout) {
+                    lease.reset();
+                    break;
                 }
-                write.pImageInfo = &image;
             }
-            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
         }
+        if (!lease) {
+            lease = allocator.Allocate(device, *version.layout, stage->native->sets[d.index]);
+            for (auto &slot : d.set->slots_) {
+                auto &entries = version.layout->GetDesc().bindings;
+                auto it = std::ranges::find(entries, slot.binding, &BindingDesc::binding);
+                VkWriteDescriptorSet write{};
+                write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                write.dstSet = lease->set;
+                write.dstBinding = slot.binding;
+                write.dstArrayElement = slot.element;
+                write.descriptorType = Descriptor(it->type);
+                write.descriptorCount = 1;
+                VkDescriptorBufferInfo buf{};
+                VkDescriptorImageInfo image{};
+                if (auto *b = dynamic_cast<Buffer *>(slot.resource.Get())) {
+                    buf = {VKHandle(*b), slot.offset, slot.size};
+                    write.pBufferInfo = &buf;
+                } else {
+                    auto &v = static_cast<ImageView &>(*slot.resource);
+                    image.imageView = VKHandle(v);
+                    image.imageLayout = it->type == DescriptorType::StorageImage
+                                            ? VK_IMAGE_LAYOUT_GENERAL
+                                            : layoutOf(v);
+                    if (slot.sampler && IsDepth(v.GetFormat())) {
+                        lease->depthViews.emplace_back(&v, image.imageLayout);
+                    }
+                    if (slot.sampler) {
+                        image.sampler = VKHandle(*slot.sampler);
+                    }
+                    write.pImageInfo = &image;
+                }
+                vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+            }
+            version.native = lease;
+        }
+        leases.push_back(lease);
+        auto set = lease->set;
         vkCmdBindDescriptorSets(cmd,
                                 stage->stage == ShaderStage::Compute
                                     ? VK_PIPELINE_BIND_POINT_COMPUTE

@@ -49,7 +49,23 @@ int main(int argc, char **argv) {
          {PipelineStage::Transfer, Access::TransferWrite},
          {PipelineStage::ComputeShader, Access::ShaderRead | Access::ShaderWrite}});
     cmd->BindShaders({shader});
+    // Exceed the first pool page while keeping all recorded versions alive.
+    for (unsigned i = 0; i < 20; ++i) {
+        auto tmp = device->CreateBuffer({16, BufferUsage::Storage, MemoryUsage::GpuOnly});
+        if (!tmp || !set->WriteBuffer(0, tmp)) {
+            return 1;
+        }
+        cmd->BindDescriptorSet(0, set);
+    }
+    if (!set->WriteBuffer(0, data)) {
+        return 1;
+    }
     cmd->BindDescriptorSet(0, set);
+    // Dispatch must still increment data, even if the caller replaces its binding.
+    if (!set->WriteBuffer(0,
+                          device->CreateBuffer({16, BufferUsage::Storage, MemoryUsage::GpuOnly}))) {
+        return 1;
+    }
     cmd->Dispatch(1);
     cmd->SetBufferBarrier({data.Get(),
                            {PipelineStage::ComputeShader, Access::ShaderWrite},
@@ -76,6 +92,7 @@ int main(int argc, char **argv) {
     shader.Reset();
     set.Reset();
     data.Reset();
+    device->TrimMemory();
     if (device->Submit(std::move(cmd)) != SubmitStatus::Success) {
         return 1;
     }
@@ -84,6 +101,7 @@ int main(int argc, char **argv) {
         device->CollectCompleted();
         std::this_thread::yield();
     }
+    device->TrimMemory();
     device.reset();
     for (auto x : values) {
         std::cout << x << ' ';

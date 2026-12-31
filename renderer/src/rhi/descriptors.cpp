@@ -1,15 +1,5 @@
 #include "descriptors.hpp"
 namespace pocketscene::rhi::detail {
-namespace {
-template <class Base, class Desc> class Layout final : public Managed<Base> {
-  public:
-    Layout(Storage &s, const Desc &d) : Managed<Base>(s), desc_(d) {}
-    const Desc &GetDesc() const noexcept override { return desc_; }
-
-  private:
-    Desc desc_;
-};
-} // namespace
 Ref<DescriptorSetLayout> Storage::SetLayout(const DescriptorSetLayoutDesc &desc) {
     for (auto it = desc.bindings.begin(); it != desc.bindings.end(); ++it) {
         if (!it->count || it->stages == ShaderStage::None ||
@@ -25,7 +15,7 @@ Ref<DescriptorSetLayout> Storage::SetLayout(const DescriptorSetLayoutDesc &desc)
             return {};
         }
     }
-    return MakeRef<Layout<DescriptorSetLayout, DescriptorSetLayoutDesc>>(*this, desc);
+    return MakeRef<StoredLayout>(*this, desc);
 }
 Ref<PipelineLayout> Storage::Pipeline(const PipelineLayoutDesc &d) {
     if (d.sets.size() > 8 || d.pushConstantSize % 4 ||

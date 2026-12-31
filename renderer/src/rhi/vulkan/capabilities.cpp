@@ -90,10 +90,7 @@ void VulkanContext::ReadHardware(HardwareInfo &hw, const VkPhysicalDevicePropert
 #endif
     hw.Enable(E::StorageBuffer);
     hw.Enable(E::StorageImage);
-    hw.Enable(E::DrawIndirect);
-    hw.Enable(E::MultiDrawIndirect, enabled.multiDrawIndirect);
     hw.Enable(E::TextureView);
-    hw.Enable(E::IndependentBlend, enabled.independentBlend);
     hw.Enable(E::NonSolidFill, enabled.fillModeNonSolid);
     hw.Enable(E::SamplerAnisotropy, enabled.samplerAnisotropy);
     hw.Enable(E::TextureCompressionETC2, enabled.textureCompressionETC2);

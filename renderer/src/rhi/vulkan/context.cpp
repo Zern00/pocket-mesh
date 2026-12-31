@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <optional>
 #include <vector>
 
@@ -19,6 +20,34 @@ void CheckVk(VkResult result, const char *operation) {
 }
 
 namespace {
+constexpr const char *requiredExtensions[] = {VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
+                                              VK_KHR_IMAGELESS_FRAMEBUFFER_EXTENSION_NAME,
+                                              VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME,
+                                              VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME};
+struct PipelineFeatures {
+    VkPhysicalDeviceImagelessFramebufferFeaturesKHR images{};
+    VkPhysicalDevicePipelineCreationCacheControlFeaturesEXT control{};
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT dynamic{};
+    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT library{};
+    void *Chain(void *tail, bool state, bool gpl) {
+        library.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT;
+        dynamic.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT;
+        images.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGELESS_FRAMEBUFFER_FEATURES_KHR;
+        control.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_CREATION_CACHE_CONTROL_FEATURES_EXT;
+        if (gpl) {
+            library.pNext = tail;
+            tail = &library;
+        }
+        if (state) {
+            dynamic.pNext = tail;
+            tail = &dynamic;
+        }
+        images.pNext = tail;
+        control.pNext = &images;
+        return &control;
+    }
+};
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
 constexpr const char *objectExtensions[] = {
     VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME, VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME,
@@ -113,6 +142,26 @@ VkDeviceSize BufferLimit(const VulkanContext &context) {
 
 } // namespace
 
+void VulkanContext::CreateCache(std::span<const std::byte> data) {
+    VkPipelineCacheCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+    // Vulkan stores the version-one header in little endian on our targets.
+    if (data.size() >= sizeof(cacheHeader) &&
+        std::memcmp(data.data(), &cacheHeader, sizeof(cacheHeader)) == 0) {
+        info.initialDataSize = data.size();
+        info.pInitialData = data.data();
+        auto result = vkCreatePipelineCache(device, &info, nullptr, &cache);
+        if (result == VK_SUCCESS) {
+            return;
+        }
+        if (result == VK_ERROR_DEVICE_LOST) {
+            CheckVk(result, "Import pipeline cache");
+        }
+        info.initialDataSize = 0;
+        info.pInitialData = nullptr;
+    }
+    CheckVk(vkCreatePipelineCache(device, &info, nullptr, &cache), "Create pipeline cache");
+}
 VulkanContext::~VulkanContext() {
     if (!IsOwner()) {
         std::terminate();
@@ -123,6 +172,9 @@ VulkanContext::~VulkanContext() {
             TracyVkDestroy(profiler);
         }
 #endif
+        if (cache) {
+            vkDestroyPipelineCache(device, cache, nullptr);
+        }
         vkDestroyDevice(device, nullptr);
     }
     if (instance_) {
@@ -210,9 +262,17 @@ void VulkanContext::Initialize(DebugMode mode, HardwareInfo &hw) {
     deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceInfo.queueCreateInfoCount = 1;
     deviceInfo.pQueueCreateInfos = &queueInfo;
-    std::vector<const char *> required;
+    std::vector<const char *> required(std::begin(requiredExtensions),
+                                       std::end(requiredExtensions));
+    if (extendedState) {
+        required.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+    }
+    if (fastLink) {
+        required.push_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+        required.push_back(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
+    }
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
-    required.assign(std::begin(objectExtensions), std::end(objectExtensions));
+    required.insert(required.end(), std::begin(objectExtensions), std::end(objectExtensions));
 #endif
     if (wsi) {
         required.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
@@ -238,6 +298,12 @@ void VulkanContext::Initialize(DebugMode mode, HardwareInfo &hw) {
     rendering.pNext = &shader;
     deviceInfo.pNext = &rendering;
 #endif
+    PipelineFeatures pipeline{};
+    pipeline.images.imagelessFramebuffer = pipeline.control.pipelineCreationCacheControl = VK_TRUE;
+    pipeline.dynamic.extendedDynamicState = extendedState;
+    pipeline.library.graphicsPipelineLibrary = fastLink;
+    deviceInfo.pNext =
+        pipeline.Chain(const_cast<void *>(deviceInfo.pNext), extendedState, fastLink);
     deviceInfo.pEnabledFeatures = &enabled_;
     deviceInfo.enabledExtensionCount = static_cast<std::uint32_t>(required.size());
     deviceInfo.ppEnabledExtensionNames = required.data();
@@ -300,6 +366,23 @@ void VulkanContext::ChooseAdapter(HardwareInfo &hw) {
             "vkEnumerateDeviceExtensionProperties", [&](auto *n, VkExtensionProperties *items) {
                 return vkEnumerateDeviceExtensionProperties(candidate, nullptr, n, items);
             });
+        auto absent = std::ranges::find_if(
+            requiredExtensions, [&](auto name) { return !HasExtension(available, name); });
+        if (absent != std::end(requiredExtensions)) {
+            missing = *absent;
+            continue;
+        }
+        bool dynamic = false, gpl = false;
+#ifndef POCKETSCENE_TEST_SHADER_OBJECTS
+        dynamic = HasExtension(available, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+        gpl = HasExtension(available, VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) &&
+              HasExtension(available, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+#ifdef POCKETSCENE_TEST_WSI
+        if (std::getenv("POCKETSCENE_TEST_STATIC_PIPELINES")) {
+            dynamic = gpl = false;
+        }
+#endif
+#endif
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
         bool supported = true;
         for (auto name : objectExtensions) {
@@ -347,7 +430,36 @@ void VulkanContext::ChooseAdapter(HardwareInfo &hw) {
         rendering.pNext = &shader;
         query.pNext = &rendering;
 #endif
+        PipelineFeatures pipeline{};
+        query.pNext = pipeline.Chain(query.pNext, dynamic, gpl);
         getFeatures(candidate, &query);
+        if (!pipeline.images.imagelessFramebuffer) {
+            missing = "imagelessFramebuffer";
+            continue;
+        }
+        if (!pipeline.control.pipelineCreationCacheControl) {
+            missing = "pipelineCreationCacheControl";
+            continue;
+        }
+        extendedState = pipeline.dynamic.extendedDynamicState;
+        if (pipeline.library.graphicsPipelineLibrary) {
+            VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT lib{};
+            lib.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT;
+            VkPhysicalDeviceProperties2 props{};
+            props.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+            props.pNext = &lib;
+            auto getProps = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+                vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceProperties2"));
+            if (getProps) {
+                getProps(candidate, &props);
+            }
+            fastLink = lib.graphicsPipelineLibraryFastLinking;
+        }
+        cacheHeader.headerSize = sizeof(cacheHeader);
+        cacheHeader.headerVersion = VK_PIPELINE_CACHE_HEADER_VERSION_ONE;
+        cacheHeader.vendorID = properties.vendorID;
+        cacheHeader.deviceID = properties.deviceID;
+        std::memcpy(cacheHeader.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE);
 #ifdef POCKETSCENE_TEST_SHADER_OBJECTS
         if (!shader.shaderObject || !rendering.dynamicRendering) {
             missing = "shaderObject or dynamicRendering";
@@ -355,9 +467,7 @@ void VulkanContext::ChooseAdapter(HardwareInfo &hw) {
         }
 #endif
         maintenance_ = maintenance.swapchainMaintenance1 ? maintenanceName : nullptr;
-        enabled_.independentBlend = query.features.independentBlend;
         enabled_.fillModeNonSolid = query.features.fillModeNonSolid;
-        enabled_.multiDrawIndirect = query.features.multiDrawIndirect;
         enabled_.samplerAnisotropy = query.features.samplerAnisotropy;
         enabled_.textureCompressionETC2 = query.features.textureCompressionETC2;
         enabled_.textureCompressionASTC_LDR = query.features.textureCompressionASTC_LDR;

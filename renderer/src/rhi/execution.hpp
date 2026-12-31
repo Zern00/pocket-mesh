@@ -88,7 +88,7 @@ struct Stages {
 };
 struct Descriptors {
     std::uint32_t index;
-    StoredSet *set;
+    StoredSet::Version *set;
 };
 struct Vertex {
     std::uint32_t index;
@@ -146,6 +146,7 @@ class Encoder {
     virtual void End() = 0;
     virtual void Submit(Screen *) = 0;
     virtual bool Complete(bool wait) = 0;
+    virtual void ReleaseRecording() noexcept {}
     bool started = false;
 };
 
@@ -153,6 +154,7 @@ class Queue;
 class Driver {
   public:
     virtual ~Driver() = default;
+    virtual void Trim() noexcept {}
     virtual Ref<Shader> Compile(const ShaderDesc &) = 0;
     virtual std::unique_ptr<Encoder> CreateEncoder() = 0;
     virtual std::unique_ptr<Swapchain> Window(Queue &, const SwapchainDesc &);

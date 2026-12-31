@@ -16,6 +16,8 @@ add_library(
         src/rhi/device.cpp
         src/rhi/execution.cpp
         src/scene/preview.cpp
+        src/scene/import.cpp
+        src/scene/models.cpp
         src/rhi/storage.cpp
         src/rhi/descriptors.cpp
 )
@@ -32,6 +34,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(pocketscene_renderer PUBLIC Threads::Threads)
 pocketscene_enable_warnings(pocketscene_renderer)
 include(shaders/bundle.cmake)
+include(model-dependencies.cmake)
 
 option(POCKETSCENE_ENABLE_HOST_GLES "Build the headless EGL/GLES backend on Linux" OFF)
 if(ANDROID OR POCKETSCENE_ENABLE_HOST_GLES)
@@ -112,6 +115,21 @@ if(BUILD_TESTING)
         target_include_directories(pocketscene_execution_tests PRIVATE "${bundle_dir}")
         add_dependencies(pocketscene_execution_tests pocketscene_shaders)
         pocketscene_enable_warnings(pocketscene_execution_tests)
+        if(POCKETSCENE_PYTHON)
+            set(fixtures "${CMAKE_CURRENT_BINARY_DIR}/models")
+            add_test(NAME renderer.model.samples COMMAND "${POCKETSCENE_PYTHON}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/import_samples.py" "${fixtures}")
+            set_tests_properties(renderer.model.samples PROPERTIES FIXTURES_SETUP import_samples)
+            foreach(api IN ITEMS vk gl)
+                if((api STREQUAL vk AND POCKETSCENE_ENABLE_HOST_VULKAN) OR
+                   (api STREQUAL gl AND POCKETSCENE_ENABLE_HOST_GLES))
+                    add_test(NAME renderer.model.${api} COMMAND pocketscene_execution_tests ${api}
+                        "${fixtures}/triangle.glb" "${fixtures}/sample.gltf" "${fixtures}/sample.glb")
+                    set_tests_properties(renderer.model.${api} PROPERTIES FIXTURES_REQUIRED import_samples
+                        ENVIRONMENT "EGL_PLATFORM=surfaceless" SKIP_RETURN_CODE 77 TIMEOUT 60)
+                endif()
+            endforeach()
+        endif()
         add_executable(pocketscene_storage_tests tests/rhi_storage_test.cpp)
         target_link_libraries(pocketscene_storage_tests PRIVATE PocketScene::Renderer)
         pocketscene_enable_warnings(pocketscene_storage_tests)
@@ -155,6 +173,11 @@ if(BUILD_TESTING)
         set_tests_properties(renderer.present.vulkan renderer.present.legacy PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
         add_test(NAME renderer.execution.vulkan COMMAND pocketscene_execution_tests vk)
         set_tests_properties(renderer.execution.vulkan PROPERTIES SKIP_RETURN_CODE 77)
+        if(NOT POCKETSCENE_TEST_SHADER_OBJECTS)
+            add_test(NAME renderer.execution.static-pipelines COMMAND pocketscene_execution_tests vk)
+            set_tests_properties(renderer.execution.static-pipelines PROPERTIES
+                ENVIRONMENT "POCKETSCENE_TEST_STATIC_PIPELINES=1" SKIP_RETURN_CODE 77)
+        endif()
         add_test(NAME renderer.storage.vulkan COMMAND pocketscene_storage_tests vk)
         set_tests_properties(renderer.storage.vulkan PROPERTIES SKIP_RETURN_CODE 77)
         add_test(NAME renderer.device.vulkan COMMAND pocketscene_device_tests vk)

@@ -1,204 +1,192 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pocketscene.dev/schemas/websocket/message.schema.json",
-  "title": "PocketScene review message",
-  "oneOf": [
-    { "$ref": "#/$defs/joinSession" },
-    { "$ref": "#/$defs/pointerMove" },
-    { "$ref": "#/$defs/selectionChanged" },
-    { "$ref": "#/$defs/annotationCreated" },
-    { "$ref": "#/$defs/sessionSnapshot" },
-    { "$ref": "#/$defs/error" }
-  ],
+  "title": "PocketScene review protocol v1",
+  "oneOf": [{"$ref": "#/$defs/clientMessage"},{"$ref": "#/$defs/serverMessage"}],
   "$defs": {
-    "uuid": {
-      "type": "string",
-      "format": "uuid"
-    },
-    "vec3": {
-      "type": "array",
-      "minItems": 3,
-      "maxItems": 3,
-      "items": { "type": "number" }
-    },
+    "uuid": {"type": "string", "format": "uuid"},
     "surfaceAnchor": {
       "type": "object",
       "additionalProperties": false,
       "required": ["nodeIndex", "primitiveIndex", "triangleIndex", "barycentric"],
       "properties": {
-        "nodeIndex": { "type": "integer", "minimum": 0 },
-        "primitiveIndex": { "type": "integer", "minimum": 0 },
-        "triangleIndex": { "type": "integer", "minimum": 0 },
+        "nodeIndex": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "primitiveIndex": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "triangleIndex": {"type": "integer", "minimum": 0, "maximum": 2147483647},
         "barycentric": {
-          "allOf": [
-            { "$ref": "#/$defs/vec3" },
-            {
-              "items": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              }
-            }
-          ]
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"type": "number", "minimum": 0, "maximum": 1}
         }
       }
     },
-    "base": {
-      "type": "object",
-      "required": ["protocolVersion", "type", "messageId", "sessionId", "sentAt"],
-      "properties": {
-        "protocolVersion": { "const": 1 },
-        "type": { "type": "string" },
-        "messageId": { "$ref": "#/$defs/uuid" },
-        "sessionId": { "$ref": "#/$defs/uuid" },
-        "sentAt": { "type": "string", "format": "date-time" }
-      }
-    },
-    "joinSession": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["type", "payload"],
-          "properties": {
-            "type": { "const": "join_session" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["assetVersionId"],
-              "properties": {
-                "assetVersionId": { "$ref": "#/$defs/uuid" }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "pointerMove": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["type", "payload"],
-          "properties": {
-            "type": { "const": "pointer_move" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["participantId", "sequence", "anchor"],
-              "properties": {
-                "participantId": { "$ref": "#/$defs/uuid" },
-                "sequence": { "type": "integer", "minimum": 0 },
-                "anchor": { "$ref": "#/$defs/surfaceAnchor" }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "selectionChanged": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["type", "payload"],
-          "properties": {
-            "type": { "const": "selection_changed" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["participantId", "sequence", "nodeIndex"],
-              "properties": {
-                "participantId": { "$ref": "#/$defs/uuid" },
-                "sequence": { "type": "integer", "minimum": 0 },
-                "nodeIndex": {
-                  "type": ["integer", "null"],
-                  "minimum": 0
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "annotationCreated": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["type", "payload"],
-          "properties": {
-            "type": { "const": "annotation_created" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["annotationId", "assetVersionId"],
-              "properties": {
-                "annotationId": { "$ref": "#/$defs/uuid" },
-                "assetVersionId": { "$ref": "#/$defs/uuid" }
-              }
-            }
-          }
-        }
-      ]
-    },
+    "sequence": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
     "participant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "displayName"],
+      "required": ["id", "userId", "displayName"],
       "properties": {
-        "id": { "$ref": "#/$defs/uuid" },
-        "displayName": { "type": "string", "minLength": 1 }
+        "id": {"$ref": "#/$defs/uuid"},
+        "userId": {"$ref": "#/$defs/uuid"},
+        "displayName": {"type": "string", "minLength": 1, "maxLength": 80}
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "type",
+        "messageId",
+        "sessionId",
+        "assetVersionId",
+        "sentAt",
+        "payload"
+      ],
+      "properties": {
+        "protocolVersion": {"const": 1},
+        "type": {"type": "string"},
+        "messageId": {"$ref": "#/$defs/uuid"},
+        "sessionId": {"$ref": "#/$defs/uuid"},
+        "assetVersionId": {"$ref": "#/$defs/uuid"},
+        "sentAt": {"type": "string", "format": "date-time"},
+        "payload": {"type": "object"}
+      }
+    },
+    "joinSession": {
+      "properties": {
+        "type": {"const": "join_session"},
+        "payload": {"type": "object", "additionalProperties": false, "properties": {}}
       }
     },
     "sessionSnapshot": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
+      "properties": {
+        "type": {"const": "session_snapshot"},
+        "payload": {
           "type": "object",
-          "required": ["type", "payload"],
+          "additionalProperties": false,
+          "required": ["selfParticipantId", "participants"],
           "properties": {
-            "type": { "const": "session_snapshot" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["assetVersionId", "participants"],
-              "properties": {
-                "assetVersionId": { "$ref": "#/$defs/uuid" },
-                "participants": {
-                  "type": "array",
-                  "items": { "$ref": "#/$defs/participant" }
-                }
-              }
-            }
+            "selfParticipantId": {"$ref": "#/$defs/uuid"},
+            "participants": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/participant"}}
           }
         }
-      ]
+      }
+    },
+    "clientPointer": {
+      "properties": {
+        "type": {"const": "pointer_move"},
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sequence", "anchor"],
+          "properties": {
+            "sequence": {"$ref": "#/$defs/sequence"},
+            "anchor": {"anyOf": [{"$ref": "#/$defs/surfaceAnchor"},{"type": "null"}]}
+          }
+        }
+      }
+    },
+    "clientSelection": {
+      "properties": {
+        "type": {"const": "selection_changed"},
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sequence", "nodeIndex"],
+          "properties": {
+            "sequence": {"$ref": "#/$defs/sequence"},
+            "nodeIndex": {"type": ["integer", "null"], "minimum": 0, "maximum": 2147483647}
+          }
+        }
+      }
+    },
+    "serverPointer": {
+      "properties": {
+        "type": {"const": "pointer_move"},
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["participantId", "sequence", "anchor"],
+          "properties": {
+            "participantId": {"$ref": "#/$defs/uuid"},
+            "sequence": {"$ref": "#/$defs/sequence"},
+            "anchor": {"anyOf": [{"$ref": "#/$defs/surfaceAnchor"},{"type": "null"}]}
+          }
+        }
+      }
+    },
+    "serverSelection": {
+      "properties": {
+        "type": {"const": "selection_changed"},
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["participantId", "sequence", "nodeIndex"],
+          "properties": {
+            "participantId": {"$ref": "#/$defs/uuid"},
+            "sequence": {"$ref": "#/$defs/sequence"},
+            "nodeIndex": {"type": ["integer", "null"], "minimum": 0, "maximum": 2147483647}
+          }
+        }
+      }
+    },
+    "annotationChange": {
+      "properties": {
+        "type": {"enum": ["annotation_created", "annotation_updated", "annotation_deleted"]},
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["annotationId", "revision"],
+          "properties": {
+            "annotationId": {"$ref": "#/$defs/uuid"},
+            "revision": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
     },
     "error": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
+      "properties": {
+        "type": {"const": "error"},
+        "payload": {
           "type": "object",
-          "required": ["type", "payload"],
+          "additionalProperties": false,
+          "required": ["code", "message"],
           "properties": {
-            "type": { "const": "error" },
-            "payload": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["code", "message"],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9_]+$"
-                },
-                "message": { "type": "string" },
-                "relatedMessageId": { "$ref": "#/$defs/uuid" }
-              }
-            }
+            "code": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+            "message": {"type": "string", "minLength": 1},
+            "relatedMessageId": {"$ref": "#/$defs/uuid"}
           }
         }
-      ]
+      }
+    },
+    "clientMessage": {
+      "allOf": [
+        {"$ref": "#/$defs/envelope"},
+        {
+          "oneOf": [
+            {"$ref": "#/$defs/joinSession"},
+            {"$ref": "#/$defs/clientPointer"},
+            {"$ref": "#/$defs/clientSelection"}
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "serverMessage": {
+      "allOf": [
+        {"$ref": "#/$defs/envelope"},
+        {
+          "oneOf": [
+            {"$ref": "#/$defs/sessionSnapshot"},
+            {"$ref": "#/$defs/serverPointer"},
+            {"$ref": "#/$defs/serverSelection"},
+            {"$ref": "#/$defs/annotationChange"},
+            {"$ref": "#/$defs/error"}
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
     }
   }
 }

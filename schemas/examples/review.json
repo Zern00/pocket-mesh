@@ -1,0 +1,195 @@
+[
+  {
+    "direction": "client",
+    "message": {
+      "protocolVersion": 1,
+      "type": "join_session",
+      "messageId": "00000000-0000-4000-8000-000000000200",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "session_snapshot",
+      "messageId": "00000000-0000-4000-8000-000000000201",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {
+        "selfParticipantId": "00000000-0000-4000-8000-000000000020",
+        "participants": [
+          {
+            "id": "00000000-0000-4000-8000-000000000020",
+            "userId": "00000000-0000-4000-8000-000000000004",
+            "displayName": "Ira"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000021",
+            "userId": "00000000-0000-4000-8000-000000000008",
+            "displayName": "Lev"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "direction": "client",
+    "message": {
+      "protocolVersion": 1,
+      "type": "pointer_move",
+      "messageId": "00000000-0000-4000-8000-000000000202",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {
+        "sequence": 1,
+        "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]}
+      }
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "pointer_move",
+      "messageId": "00000000-0000-4000-8000-000000000203",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {
+        "participantId": "00000000-0000-4000-8000-000000000020",
+        "sequence": 1,
+        "anchor": {"nodeIndex": 0, "primitiveIndex": 0, "triangleIndex": 0, "barycentric": [0.2,0.3,0.5]}
+      }
+    }
+  },
+  {
+    "direction": "client",
+    "message": {
+      "protocolVersion": 1,
+      "type": "selection_changed",
+      "messageId": "00000000-0000-4000-8000-000000000204",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"sequence": 1, "nodeIndex": 0}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "selection_changed",
+      "messageId": "00000000-0000-4000-8000-000000000205",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"participantId": "00000000-0000-4000-8000-000000000020", "sequence": 1, "nodeIndex": 0}
+    }
+  },
+  {
+    "direction": "client",
+    "message": {
+      "protocolVersion": 1,
+      "type": "pointer_move",
+      "messageId": "00000000-0000-4000-8000-000000000206",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"sequence": 2, "anchor": null}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "pointer_move",
+      "messageId": "00000000-0000-4000-8000-000000000207",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"participantId": "00000000-0000-4000-8000-000000000020", "sequence": 2, "anchor": null}
+    }
+  },
+  {
+    "direction": "client",
+    "message": {
+      "protocolVersion": 1,
+      "type": "selection_changed",
+      "messageId": "00000000-0000-4000-8000-000000000208",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"sequence": 2, "nodeIndex": null}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "selection_changed",
+      "messageId": "00000000-0000-4000-8000-000000000209",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {
+        "participantId": "00000000-0000-4000-8000-000000000020",
+        "sequence": 2,
+        "nodeIndex": null
+      }
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "annotation_created",
+      "messageId": "00000000-0000-4000-8000-000000000210",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"annotationId": "00000000-0000-4000-8000-000000000006", "revision": 1}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "annotation_updated",
+      "messageId": "00000000-0000-4000-8000-000000000211",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"annotationId": "00000000-0000-4000-8000-000000000006", "revision": 2}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "annotation_deleted",
+      "messageId": "00000000-0000-4000-8000-000000000212",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"annotationId": "00000000-0000-4000-8000-000000000006", "revision": 3}
+    }
+  },
+  {
+    "direction": "server",
+    "message": {
+      "protocolVersion": 1,
+      "type": "error",
+      "messageId": "00000000-0000-4000-8000-000000000213",
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "assetVersionId": "00000000-0000-4000-8000-000000000003",
+      "sentAt": "2026-12-13T10:00:00Z",
+      "payload": {"code": "session_closed", "message": "Review ended"}
+    }
+  }
+]

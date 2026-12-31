@@ -4,10 +4,11 @@ find_program(POCKETSCENE_GLSLC glslc NO_CMAKE_FIND_ROOT_PATH)
 find_program(POCKETSCENE_SPIRV_VAL spirv-val NO_CMAKE_FIND_ROOT_PATH)
 find_program(POCKETSCENE_PYTHON python3 NO_CMAKE_FIND_ROOT_PATH)
 find_program(POCKETSCENE_GLSLANG glslangValidator NO_CMAKE_FIND_ROOT_PATH)
-set(shader_inputs shaders/scene.vert shaders/gbuffer.frag shaders/forward.frag
+set(shader_inputs shaders/model.json shaders/scene.vert shaders/gbuffer.frag shaders/forward.frag
     shaders/fullscreen.vert shaders/post.frag tests/shaders/increment.comp
     tests/shaders/slots.vert tests/shaders/slots.frag)
-set(shader_dependencies ${shader_inputs} shaders/object.glsl tools/shaders.py)
+set(shader_dependencies ${shader_inputs} shaders/object.glsl shaders/model.vert shaders/material.glsl
+    shaders/model_gbuffer.frag shaders/model_forward.frag tools/shaders.py)
 set(bundle_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
 set(bundle "${bundle_dir}/scene_shaders.hpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${shader_dependencies})

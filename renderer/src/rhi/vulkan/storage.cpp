@@ -13,6 +13,7 @@ class VulkanStorage final : public Storage {
         : Storage(desc.logCallback),
           context(std::make_unique<vk::VulkanContext>(desc.logCallback)) {
         context->Initialize(desc.debug, hardware_);
+        context->CreateCache(desc.pipelineCacheData);
         InitAllocator();
     }
     ~VulkanStorage() override { ReleaseAllocator(); }
@@ -44,6 +45,29 @@ class VulkanStorage final : public Storage {
             result.budgetBytes = total;
         }
         return result;
+    }
+    bool ExportCache(std::vector<std::byte> &out) noexcept override {
+        try {
+            size_t bytes = 0;
+            CheckVk(vkGetPipelineCacheData(context->device, context->cache, &bytes, nullptr),
+                    "Query pipeline cache size");
+            if (bytes < sizeof(context->cacheHeader)) {
+                return false;
+            }
+            std::vector<std::byte> snapshot(bytes);
+            CheckVk(
+                vkGetPipelineCacheData(context->device, context->cache, &bytes, snapshot.data()),
+                "Export pipeline cache");
+            snapshot.resize(bytes);
+            out.swap(snapshot);
+            return true;
+        } catch (const DeviceLostError &e) {
+            Lost();
+            Error(e.what());
+        } catch (...) {
+            Error("Pipeline cache export failed");
+        }
+        return false;
     }
     void Trim() noexcept override {
         // VMA retains its last empty block per memory type. Reclaim those blocks

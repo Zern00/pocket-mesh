@@ -22,6 +22,8 @@ target_compile_features(pocketscene_project_options INTERFACE cxx_std_20)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(PocketSceneWarnings)
 
+add_subdirectory(shared)
+
 if(POCKETSCENE_BUILD_RENDERER)
     add_subdirectory(renderer)
 endif()

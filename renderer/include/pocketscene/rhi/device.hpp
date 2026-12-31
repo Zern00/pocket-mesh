@@ -19,6 +19,8 @@ class Device {
     virtual bool SupportsImage(const ImageDesc &) const noexcept = 0;
     virtual MemoryStats GetMemoryStats() const noexcept = 0;
     virtual void TrimMemory() noexcept = 0;
+    [[nodiscard]] virtual bool
+    GetPipelineCacheData(std::vector<std::byte> &data) const noexcept = 0;
 
     virtual Ref<Buffer> CreateBuffer(const BufferDesc &,
                                      std::span<const std::byte> initial = {}) noexcept = 0;

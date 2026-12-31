@@ -8,6 +8,7 @@
 | RHI | OpenGL ES | Vulkan |
 | --- | --- | --- |
 | Device | EGL display, config, context, pbuffer 1×1, `eglMakeCurrent` | Instance, physical device, логическое устройство и graphics queue |
+| DeviceDesc::pipelineCacheData и GetPipelineCacheData | Вход игнорируется, экспорт возвращает false | `vkCreatePipelineCache` после проверки заголовка, `vkGetPipelineCacheData` для снимка |
 | Проверка возможностей | Версия, `glGetStringi`, лимиты, форматы, проверки полноты FBO | Перечисление extensions, `vkGetPhysicalDeviceFeatures2`, properties, format и image format queries |
 | Debug | Core debug API либо `GL_KHR_debug` | `VK_EXT_debug_utils` и отдельно доступность `VK_LAYER_KHRONOS_validation` |
 | Buffer | `glGenBuffers`, `glBindBuffer`, `glBufferData` | `vmaCreateBuffer` и подходящая память |
@@ -17,7 +18,7 @@
 | Sampler | `glGenSamplers`, `glSamplerParameter*`, `glBindSampler` | `vkCreateSampler`, фильтры и адресация по descriptor |
 | Последняя ссылка | Удаление GL-имени при подходящем current context | Уничтожение дочерних handles до родительских, освобождение allocation через VMA |
 
-Базовая версия Vulkan закреплена на 1.1.
+Базовая версия Vulkan закреплена на 1.1. [Требования к расширениям](rhi-extensions.md) проверяются до vkCreateDevice.
 Проверяем реально включённые features и загруженные entry points. Android WSI
 требует `VK_KHR_surface` и `VK_KHR_android_surface` на instance,
 `VK_KHR_swapchain` на device. Отсутствие необязательного maintenance не запрещает
@@ -30,7 +31,7 @@
 | CreateShader | `glShaderSource` и `glCompileShader` для сгенерированного GLSL ES. Сохраняем логи | `vkCreateShaderModule` с SPIR-V |
 | BindShaders | Линковка и кеш по совместимой комбинации, `glUseProgram` | Выбор стадий и `vkCmdBindPipeline` перед draw или dispatch |
 | DescriptorSetLayout / PipelineLayout | Таблица имён и слотов, проверка лимитов | `vkCreateDescriptorSetLayout`, `vkCreatePipelineLayout` |
-| DescriptorSet | CPU-набор удерживаемых ресурсов и диапазонов | Внутренний pool, `vkAllocateDescriptorSets`, `vkUpdateDescriptorSets`, `vkCmdBindDescriptorSets` |
+| DescriptorSet | CPU-набор удерживаемых ресурсов и диапазонов | Версия при bind, ленивый набор из пула layout, повторное использование через список свободных наборов |
 | Uniform buffer | `glGetUniformBlockIndex`, `glUniformBlockBinding`, `glBindBufferRange` | `VkDescriptorBufferInfo` с offset и range |
 | CombinedImageSampler | `glUniform1i` назначает unit, `glActiveTexture`, `glBindTexture`, `glBindSampler` | `VkDescriptorImageInfo` с view, sampler и ожидаемым layout |
 | Storage | Слоты общего PipelineLayout подставляются в GLSL ES до компиляции. На исполнении `glBindBufferRange` для SSBO, `glBindImageTexture` для image | Storage buffer и storage image descriptors |
@@ -71,7 +72,7 @@ vkCmdDrawIndexed(cmd, indexCount, instances, firstIndex, 0, 0);
 | RHI | OpenGL ES | Vulkan |
 | --- | --- | --- |
 | Begin / End | Открыть и закрыть линейный CommandStream. GL-вызовы команд отложены до Submit | `vkBeginCommandBuffer` / `vkEndCommandBuffer` |
-| BeginRendering | Выбрать FBO или framebuffer 0. `glFramebufferTexture2D`, `glFramebufferTextureLayer` либо renderbuffer, `glDrawBuffers` и проверка полноты | `vkCmdBeginRenderPass`, `VkFramebuffer`, load/store, resolve |
+| BeginRendering | Выбрать FBO или framebuffer 0. `glFramebufferTexture2D`, `glFramebufferTextureLayer` либо renderbuffer, `glDrawBuffers` и проверка полноты | `vkCmdBeginRenderPass`, `VkRenderPassAttachmentBeginInfoKHR`, кеш imageless framebuffer, load/store, resolve |
 | Load, Clear, Discard | Сохранить, `glClearBuffer*` нужного типа либо допустимая инвалидация. Учесть scissor и маски записи | LOAD, CLEAR, DONT_CARE |
 | Viewport / scissor | `glViewport`, `glDepthRangef`, `glScissor` и включённый тест | `vkCmdSetViewport`, `vkCmdSetScissor` |
 | Rasterization | `glCullFace`, `glFrontFace`, `glPolygonOffset`, topology в draw | `VkPipelineRasterizationStateCreateInfo` и `VkPipelineInputAssemblyStateCreateInfo` |

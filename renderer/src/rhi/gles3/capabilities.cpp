@@ -90,7 +90,6 @@ std::uint32_t ReadHardware(HardwareInfo &hw, GlDebug &debug, DebugMode mode,
         hw.Enable(E::StorageImage);
         hw.glStorageBindings = ReadLimit(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
         hw.glImageUnits = ReadLimit(GL_MAX_IMAGE_UNITS);
-        hw.Enable(E::DrawIndirect);
         GLint64 size = 0;
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &size);
         limits.maxStorageBufferRange = static_cast<std::uint64_t>(size);
@@ -108,8 +107,6 @@ std::uint32_t ReadHardware(HardwareInfo &hw, GlDebug &debug, DebugMode mode,
         hw.Enable(E::SamplerAnisotropy);
         glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limits.maxSamplerAnisotropy);
     }
-    hw.Enable(E::IndependentBlend, es32 || HasExtension("GL_EXT_draw_buffers_indexed") ||
-                                       HasExtension("GL_OES_draw_buffers_indexed"));
     hw.Enable(E::TextureView, textureView != nullptr);
     hw.Enable(E::TimestampQueries, HasExtension("GL_EXT_disjoint_timer_query"));
     hw.Enable(E::TextureCompressionETC2);

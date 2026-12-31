@@ -36,6 +36,11 @@ class VulkanContext final {
     std::uint32_t Family() const noexcept { return family_; }
     VkPhysicalDevice physical{};
     VkDevice device{};
+    VkPipelineCache cache{};
+    VkPipelineCacheHeaderVersionOne cacheHeader{};
+    bool extendedState = false, fastLink = false;
+    void CreateCache(std::span<const std::byte>);
+
     VkQueue queue{};
     VkPhysicalDeviceLimits limits{};
     VkPhysicalDeviceMemoryProperties memory{};

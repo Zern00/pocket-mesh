@@ -1,4 +1,5 @@
 #include "pocketscene/rendering/preview.hpp"
+#include "model.hpp"
 #include "pocketscene/core/profiling.hpp"
 #include "scene_shaders.hpp"
 #include <glm/glm.hpp>
@@ -70,6 +71,9 @@ struct Targets {
 };
 } // namespace
 struct Preview::Cache {
+    ImportConfig config;
+    std::filesystem::path current, requested;
+    ImportStatus status = ImportStatus::Idle;
     Mesh detail{144, 18}, small{24, 5};
     std::array<std::uint8_t, 64> texels{};
     Cache() {
@@ -82,6 +86,7 @@ struct Preview::Cache {
 };
 struct Preview::Resources {
     Device &device;
+    std::unique_ptr<model::Models> models;
     Geometry detail, small;
     Ref<Shader> vertex, gbuffer, forward, fullscreen, post;
     Ref<DescriptorSet> frame, material;
@@ -172,6 +177,10 @@ struct Preview::Resources {
     }
     void Objects(CommandBuffer &cmd, PreviewOptions options, bool prepass) {
         auto &mesh = options.placements == 1 ? detail : small;
+        if (models && models->Active()) {
+            models->Draw(cmd, targets.size, prepass);
+            return;
+        }
         cmd.BindShaders({vertex, prepass ? gbuffer : forward});
         cmd.BindDescriptorSet(0, frame);
         cmd.BindDescriptorSet(1, material);
@@ -265,13 +274,69 @@ struct Preview::Resources {
     }
     static void RequireCount(unsigned n) { Need(n > 0 && n <= 1000); }
 };
-Preview::Preview() : cache_(std::make_unique<Cache>()) {}
+Preview::Preview(ImportConfig config) : cache_(std::make_unique<Cache>()) {
+    cache_->config = config;
+}
+void Preview::OpenModel(const std::filesystem::path &path) noexcept {
+    try {
+        cache_->requested = path;
+        cache_->status = ImportStatus::Loading;
+        if (gpu_) {
+            if (!gpu_->models) {
+                gpu_->models = std::make_unique<model::Models>(gpu_->device, cache_->config);
+            }
+            gpu_->models->Open(path);
+        }
+    } catch (...) {
+        cache_->status = ImportStatus::Failed;
+    }
+}
+void Preview::CancelImport() noexcept {
+    if (gpu_ && gpu_->models) {
+        gpu_->models->Cancel();
+    }
+    if (cache_->status == ImportStatus::Loading) {
+        cache_->status = ImportStatus::Cancelled;
+    }
+}
+void Preview::CloseModel() noexcept {
+    if (gpu_) {
+        gpu_->models.reset();
+    }
+    cache_->current.clear();
+    cache_->requested.clear();
+    cache_->status = ImportStatus::Idle;
+}
+ImportStatus Preview::PollImport() noexcept {
+    if (gpu_ && gpu_->models && cache_->status == ImportStatus::Loading) {
+        cache_->status = gpu_->models->Poll();
+        if (cache_->status == ImportStatus::Ready) {
+            cache_->current = std::move(cache_->requested);
+        }
+    }
+    return cache_->status;
+}
+ModelStats Preview::GetModelStats() const noexcept {
+    return gpu_ && gpu_->models ? gpu_->models->Stats() : ModelStats{};
+}
+void Preview::TrimMemory() noexcept {
+    if (gpu_ && gpu_->models) {
+        gpu_->models->Trim();
+    } else if (gpu_) {
+        gpu_->device.TrimMemory();
+    }
+}
 Preview::~Preview() = default;
 bool Preview::Restore(Device &d) noexcept {
     try {
         auto next = std::make_unique<Resources>(d);
         next->Create(*cache_);
         gpu_ = std::move(next);
+        if (cache_->status == ImportStatus::Loading) {
+            OpenModel(cache_->requested);
+        } else if (!cache_->current.empty()) {
+            OpenModel(cache_->current);
+        }
         return true;
     } catch (...) {
         return false;

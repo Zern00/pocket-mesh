@@ -1,0 +1,13 @@
+{
+    "name": "model",
+    "vertex": "model.vert",
+    "variants": ["HAS_UV0", "HAS_TANGENT", "HAS_COLOR0", "HAS_UV1"],
+    "fragments": ["model_gbuffer.frag", "model_forward.frag"],
+    "materialBlock": "Material",
+    "defaults": {
+        "baseColor": [1, 1, 1, 1],
+        "surface": [1, 1, 1, 1],
+        "emissiveCutoff": [0, 0, 0, 0.5],
+        "maps": [0, 0, 0, 0]
+    }
+}

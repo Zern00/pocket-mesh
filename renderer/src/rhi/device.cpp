@@ -25,7 +25,9 @@ class NativeDevice final : public Device {
   public:
     NativeDevice(DeviceDesc desc, Ref<detail::Storage> storage)
         : desc_(desc), storage_(std::move(storage)), hardware_(storage_->Hardware()),
-          queue_(*storage_, desc.framesInFlight) {}
+          queue_(*storage_, desc.framesInFlight) {
+        desc_.pipelineCacheData = {};
+    }
     ~NativeDevice() override {
         queue_.Close();
         storage_->Close();
@@ -100,8 +102,12 @@ class NativeDevice final : public Device {
     void TrimMemory() noexcept override {
         CollectCompleted();
         if (storage_->Ready()) {
+            queue_.driver->Trim();
             storage_->Trim();
         }
+    }
+    bool GetPipelineCacheData(std::vector<std::byte> &data) const noexcept override {
+        return storage_->Ready() && storage_->ExportCache(data);
     }
     MemoryStats GetMemoryStats() const noexcept override {
         return storage_->Ready() ? storage_->Stats() : MemoryStats{};

@@ -17,10 +17,21 @@ class StoredPipeline final : public Managed<PipelineLayout> {
     void DestroyNative() noexcept override { native.reset(); }
     std::unique_ptr<NativePipeline> native;
 };
+class StoredLayout final : public Managed<DescriptorSetLayout> {
+    DescriptorSetLayoutDesc desc_;
+
+  public:
+    StoredLayout(Storage &s, const DescriptorSetLayoutDesc &d) : Managed(s), desc_(d) {}
+    const DescriptorSetLayoutDesc &GetDesc() const noexcept override { return desc_; }
+    std::shared_ptr<void> allocator;
+    void DestroyNative() noexcept override { allocator.reset(); }
+};
 class StoredSet final : public Managed<DescriptorSet> {
   public:
     StoredSet(Storage &s, Ref<DescriptorSetLayout> layout)
-        : Managed(s), layout_(std::move(layout)) {}
+        : Managed(s), layout_(std::move(layout)) {
+        current->layout = static_cast<StoredLayout *>(layout_.Get());
+    }
     const DescriptorSetLayout &GetLayout() const noexcept override { return *layout_; }
     bool WriteBuffer(std::uint32_t binding, Ref<Buffer> buffer, std::uint64_t offset,
                      std::uint64_t size, std::uint32_t element) noexcept override {
@@ -76,15 +87,22 @@ class StoredSet final : public Managed<DescriptorSet> {
         return Save({binding, element, view, std::move(sampler), 0, 0});
     }
 
-    unsigned pins = 0;
     struct Slot {
         std::uint32_t binding, element;
         Ref<Resource> resource;
         Ref<Sampler> sampler;
         std::uint64_t offset, size;
+        bool operator==(const Slot &) const = default;
     };
+    struct Version {
+        StoredLayout *layout{};
+        std::vector<Slot> slots_;
+        std::shared_ptr<void> native;
+    };
+    std::shared_ptr<Version> current = std::make_shared<Version>();
+    void DestroyNative() noexcept override { current->native.reset(); }
     const BindingDesc *Find(std::uint32_t binding, std::uint32_t element) const noexcept {
-        if (pins || !storage->Ready()) {
+        if (!storage->Ready()) {
             return nullptr;
         }
         for (const auto &b : layout_->GetDesc().bindings) {
@@ -99,14 +117,26 @@ class StoredSet final : public Managed<DescriptorSet> {
         return false;
     }
     bool Save(Slot slot) noexcept {
-        for (auto &old : slots_) {
-            if (old.binding == slot.binding && old.element == slot.element) {
-                old = std::move(slot);
+        try {
+            auto i = std::ranges::find_if(current->slots_, [&](const Slot &old) {
+                return old.binding == slot.binding && old.element == slot.element;
+            });
+            if (i != current->slots_.end() && *i == slot) {
                 return true;
             }
-        }
-        try {
-            slots_.push_back(std::move(slot));
+            auto idx = static_cast<size_t>(i - current->slots_.begin());
+            if (current.use_count() != 1) {
+                auto fresh = std::make_shared<Version>();
+                fresh->slots_ = current->slots_;
+                current = std::move(fresh);
+            }
+            current->layout = static_cast<StoredLayout *>(layout_.Get());
+            if (idx == current->slots_.size()) {
+                current->slots_.push_back(std::move(slot));
+            } else {
+                current->slots_[idx] = std::move(slot);
+            }
+            current->native.reset();
             return true;
         } catch (...) {
             storage->Error("Cannot retain descriptor resources");
@@ -114,7 +144,6 @@ class StoredSet final : public Managed<DescriptorSet> {
         }
     }
     Ref<DescriptorSetLayout> layout_;
-    std::vector<Slot> slots_;
 };
 
 } // namespace pocketscene::rhi::detail

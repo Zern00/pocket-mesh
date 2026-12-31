@@ -1,10 +1,10 @@
 # Возможности RHI на Android
 
 Срез от 31 декабря 2026 года для [архитектуры RHI](rhi.md).
-Код на момент сверки — `8039752`. Ниже отдельно указаны действующие ограничения,
-ориентиры для проектирования и предложения, которые ещё предстоит обсудить.
+Ниже перечислены требования для запуска, ориентиры для проектирования и
+предложения, которые ещё предстоит обсудить.
 
-## Что работает сейчас
+## Требования к бэкендам
 
 - Основной путь использует Vulkan 1.1, классические render pass, framebuffer,
   графические и вычислительные пайплайны, `vkCmdPipelineBarrier` и `vkQueueSubmit`.
@@ -23,18 +23,39 @@
   [VUID-08876](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdDraw.html#VUID-vkCmdDraw-None-08876)
   требует Dynamic Rendering для графических Shader Objects. В обеих сборках
   синхронизация классическая. Дальнейшая судьба Shader Objects открыта.
-- Штатная сборка прошла 16 тестов, отдельная сборка Shader Objects и конфигурация
-  с Tracy прошли по шесть Vulkan-тестов на Lavapipe. На Android Emulator API 37
-  с Lavapipe Preview показал HDR-кадр 1080×1618 через штатный Vulkan 1.1.
-  Это проверка запуска. Замеры на физических телефонах остаются отдельной задачей.
+- На хосте штатная сборка и сборка с Tracy прошли по 20 тестов, включая
+  проверку без обеих опциональных оптимизаций пайплайнов. В сборке Shader
+  Objects прошли шесть Vulkan-тестов. На Android Emulator API 37 с Lavapipe
+  Preview показал HDR-кадр 1080×1618 через Vulkan 1.1 при первом и повторном
+  запуске. В файле оказалось 16 байт заголовка приложения и 32 байта заголовка
+  Vulkan. Выигрыш от кеша нужно измерить отдельно на физических телефонах.
+
+### Внутренние требования Vulkan 1.1
+
+Обязательны `VK_KHR_image_format_list`, `VK_KHR_imageless_framebuffer`,
+`VK_EXT_pipeline_creation_cache_control`, `VK_EXT_pipeline_creation_feedback`
+и биты imagelessFramebuffer и pipelineCreationCacheControl. Проверяем при выборе
+адаптера. При отказе Auto пробует GLES. Публичный Extension не содержит этих флагов.
+
+Опциональные пути — `VK_EXT_extended_dynamic_state` с extendedDynamicState и
+`VK_EXT_graphics_pipeline_library` с `VK_KHR_pipeline_library` и graphicsPipelineLibrary.
+Для быстрой линковки проверяем graphicsPipelineLibraryFastLinking. При отсутствии
+поддержки остаются статические состояния и монолитные пайплайны. Extended Dynamic
+State 2/3, Pipeline Binary и асинхронная компиляция отложены.
+
+По [таблицам GPUInfo](https://github.com/SaschaWillems/vulkan.gpuinfo.org/blob/master/docs/api.md)
+из 1 203 названий телефонов 905 имеют запись feedback, 868 — cache control,
+630 — extended dynamic state, 187 — graphics pipeline library. У 821 совпадают
+драйвер и дата первых двух записей. Из них 701 имеет обе записи для imageless,
+590 — совпадение всех четырёх по драйверу и дате. Это оценка по выборке,
+не гарантия совместимости и не доля рынка.
 
 ## AVP 2022 как ориентир для renderer
 
-Для проектирования материалов, проходов и ассетов предлагаем опираться на
+Для проектирования материалов, проходов и ассетов ориентируемся на
 [AVP 2022, revision 3](https://github.com/KhronosGroup/Vulkan-Profiles/blob/main/profiles/Android/VP_ANDROID_vulkan_profile_2022.json).
 Профиль задаёт API 1.1.106 и ряд дополнительных требований. Мы не проверяем
-полное соответствие профилю при запуске. Отсутствие неиспользуемого расширения
-само по себе не должно лишать устройство Vulkan. Для GLES действуют его собственные лимиты.
+полное соответствие профилю при запуске. Обязательные расширения PocketScene проверяются отдельно от AVP. Для GLES действуют его собственные лимиты.
 
 По [статистике Google за октябрь 2025 года](https://developer.android.com/ndk/guides/graphics/android-vulkan-profile)
 среди активных устройств с Vulkan доля AVP 2021 составляла 95,5%, AVP 2022 — 86,5%,
@@ -89,8 +110,6 @@ address, анизотропию, wireframe, multi draw indirect, memory budget �
 | ShaderObject, DynamicRendering | Только тестовая сборка | Нет | Способ исполнения внутри бэкенда |
 | ComputeShader | Compute на выбранной очереди | Путь ES 3.1+ | Проверять размер группы |
 | StorageBuffer, StorageImage | Базовые возможности | Путь ES 3.1+ | Проверять диапазон, стадию, usage и формат |
-| DrawIndirect, MultiDrawIndirect | Первый выставлен всегда, второй по feature | Первый на пути compute, второй не выставлен | Расхождение с контрактом. В CommandBuffer пока только Draw и DrawIndexed |
-| IndependentBlend | По feature | ES 3.2 либо indexed draw buffers | Расхождение с контрактом. RenderingState содержит одно состояние для всех вложений |
 | NonSolidFill | По fillModeNonSolid | Нет | Проверяется при задании состояния |
 | SamplerAnisotropy | По feature | EXT_texture_filter_anisotropic | Учитывать maxSamplerAnisotropy |
 | TextureView | Да | При наличии функции texture view | Ограничивает независимые поддиапазоны, базовый ImageView доступен отдельно |
@@ -99,7 +118,6 @@ address, анизотропию, wireframe, multi draw indirect, memory budget �
 | DebugUtils | При успешной настройке | При успешной настройке | Debug и validation выбираются при создании |
 | TimestampQueries | timestampValidBits очереди | EXT_disjoint_timer_query | Это возможность измерения. Сбор Tracy требует отдельной конфигурации |
 | SwapchainMaintenance | KHR либо EXT при наличии зависимостей, feature и команды release | Нет | Обычный вывод работает и без maintenance |
-| PresentScaling | Не выставляется | Не выставляется | Зарезервирован |
 
 ## Охват расширений на телефонах
 
@@ -162,13 +180,8 @@ ImageView в RenderingInfo, формат карты и пределы texel, usa
 доступы и ключ совместимости render pass. Сейчас этих элементов в RHI нет.
 [Пример Khronos](https://docs.vulkan.org/samples/latest/samples/extensions/fragment_density_map/README.html).
 
-## С чего начать исправления
+## Границы публичного API
 
-1. Согласовать семантику SupportsExtension. Предложение — сохранить enum и
-   возвращать false для DrawIndirect, MultiDrawIndirect и IndependentBlend до
-   появления соответствующего публичного API. Проверить оба бэкенда тестами.
-2. Проверить выбор Device и swapchain при ограничениях поверхности, причины
-   перехода на GLES и согласованность SupportsImage с фактическим созданием.
-3. Измерить создание render pass и framebuffer на каждую запись и поиск варианта
-   пайплайна при каждом draw. При необходимости отдельно спроектировать кеш
-   с освобождением после GPU completion и корректной обработкой resize.
+DrawIndirect, MultiDrawIndirect, IndependentBlend и PresentScaling исключены
+до появления соответствующих операций. Внутренние оптимизации выбирает Vulkan.
+Приложение видит только реализованные возможности и результат экспорта кеша.

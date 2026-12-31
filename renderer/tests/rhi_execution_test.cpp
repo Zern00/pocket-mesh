@@ -354,13 +354,16 @@ void DepthAndBlend(Device &d) {
     draw(.9f, 0, 0, 1, .5f);
     cmd->EndRendering();
     Readback(*cmd, *color, *read);
-    Check(!frame->WriteBuffer(0, lighting) && !lighting->Map() && !read->Map(),
-          "resource mutation while recorded");
+    const float backLight[] = {0, 0, -1, 0};
+    auto replacement = d.CreateBuffer(lighting->GetDesc(), std::as_bytes(std::span(backLight)));
+    Check(replacement && frame->WriteBuffer(0, replacement) && !lighting->Map() && !read->Map(),
+          "replacing a descriptor must keep recorded buffers in use");
+    d.TrimMemory();
     vertices.Reset();
     texture.Reset();
     material.Reset();
     Finish(d, std::move(cmd));
-    Check(frame->WriteBuffer(0, lighting), "retained descriptor pin");
+    Check(frame->WriteBuffer(0, lighting), "restore lighting after completion");
     auto *red = static_cast<unsigned char *>(before->Map());
     Check(red && red[0] == 255 && !red[1] && !red[2], "upload replaced material");
     before->Unmap();
@@ -444,6 +447,94 @@ void Render(Device &d, Preview &preview, PreviewOptions opts) {
     read->Unmap();
     Check(different > 100 && different < W * H, "no visible scene");
 }
+int Models(Backend api, int count, char **paths) {
+    DeviceDesc desc{
+        .backend = api, .framesInFlight = 3, .debug = DebugMode::Validation, .logCallback = Log};
+    auto d = CreateDevice(desc);
+    if (!d) {
+        return 77;
+    }
+    Preview scene({.maxInFlightBytes = 131072, .maxUploadBytesPerFrame = 65536});
+    Check(scene.Restore(*d), "model device");
+    auto wait = [&](ImportStatus expected) {
+        auto end = Clock::now() + std::chrono::seconds(30);
+        ImportStatus status;
+        do {
+            d->CollectCompleted();
+            status = scene.PollImport();
+            std::this_thread::yield();
+        } while (status == ImportStatus::Loading && Clock::now() < end);
+        Check(status == expected, "model load status");
+    };
+    scene.OpenModel(paths[0]);
+    scene.CancelImport();
+    wait(ImportStatus::Cancelled);
+    for (int i = 0; i < count; ++i) {
+        scene.OpenModel("unavailable.glb");
+        scene.OpenModel(paths[i]);
+        wait(ImportStatus::Ready);
+        auto stats = scene.GetModelStats();
+        std::cout << paths[i] << " meshes=" << stats.meshes << " triangles=" << stats.triangles
+                  << " textures=" << stats.textures << std::endl;
+        std::string name = std::filesystem::path(paths[i]).stem().string();
+        if (name == "triangle") {
+            Check(stats.triangles == 1 && stats.instances == 1, "flat triangle");
+        }
+        if (name == "sample") {
+            Check(stats.triangles == 4 && stats.textures == 2 && stats.instances == 2,
+                  "shared meshes");
+        }
+        Render(*d, scene, {});
+        Render(*d, scene, {.output = Output::ObjectId});
+        scene.OpenModel("no-such-model.glb");
+        wait(ImportStatus::Failed);
+        Check(scene.GetModelStats().triangles == stats.triangles, "failed import lost scene");
+        Render(*d, scene, {.output = Output::Normals});
+    }
+    scene.Release();
+    Check(scene.Restore(*d), "model restore");
+    wait(ImportStatus::Ready);
+    Render(*d, scene, {.preferHDR = false});
+    scene.Release();
+    if (std::filesystem::path(paths[count - 1]).filename() == "sample.glb") {
+        auto root = std::filesystem::path(paths[count - 1]).parent_path();
+        Check(scene.Restore(*d), "negative cases device");
+        wait(ImportStatus::Ready);
+        for (auto name : {"required.gltf", "missing.gltf", "invalid.gltf"}) {
+            scene.OpenModel(root / name);
+            wait(ImportStatus::Failed);
+            Check(scene.GetModelStats().triangles == 4, "rejected file replaced active model");
+        }
+        Render(*d, scene, {});
+        scene.Release();
+        Preview limited({.maxTextureBytes = 180000});
+        Check(limited.Restore(*d), "budget test device");
+        limited.OpenModel(paths[count - 1]);
+        auto until = Clock::now() + std::chrono::seconds(10);
+        while (limited.PollImport() == ImportStatus::Loading && Clock::now() < until) {
+            d->CollectCompleted();
+            std::this_thread::yield();
+        }
+        // Two independent 256x256 images must both fall back to 128x128.
+        Check(limited.GetModelStats().textureBytes == 174760, "adaptive image dimensions");
+        Render(*d, limited, {});
+        limited.OpenModel(paths[0]);
+        limited.CancelImport();
+        Check(limited.GetModelStats().triangles == 4, "cancel kept previous scene");
+        limited.CloseModel();
+        Check(!limited.GetModelStats().triangles && limited.PollImport() == ImportStatus::Idle,
+              "close retained model");
+        limited.Release();
+        Check(limited.Restore(*d) && limited.PollImport() == ImportStatus::Idle,
+              "restore reopened closed model");
+        limited.Release();
+    }
+    d->TrimMemory();
+    Check(!d->GetMemoryStats().usedBytes, "retained model resources");
+    d.reset();
+    Check(!errors, "validation errors importing models");
+    return 0;
+}
 int Run(Backend api) {
     DeviceDesc desc{
         .backend = api, .framesInFlight = 3, .debug = DebugMode::Validation, .logCallback = Log};
@@ -492,6 +583,10 @@ int Run(Backend api) {
 } // namespace
 int main(int argc, char **argv) {
     try {
+        if (argc > 2) {
+            return Models(std::string_view(argv[1]) == "vk" ? Backend::Vulkan : Backend::OpenGLES,
+                          argc - 2, argv + 2);
+        }
         return Run(argc > 1 && std::string_view(argv[1]) == "vk" ? Backend::Vulkan
                                                                  : Backend::OpenGLES);
     } catch (const std::exception &e) {

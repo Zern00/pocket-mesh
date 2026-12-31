@@ -1,23 +1,90 @@
-# Backend
+# Сервер и совместная работа · участник B
 
-This directory will contain the C++ modular monolith. The executable currently
-exists only to keep the build and CI path real while the transport framework is
-being selected.
+Исполняемый файл пока проверяет C++-сборку. Реальные HTTP и WebSocket
+обработчики предстоит написать. [Публичный контракт](../schemas/openapi/openapi.yaml),
+[события](../schemas/websocket/message.schema.json) и
+[внутренние вызовы AI](../schemas/openapi/ai.yaml) уже доступны.
+[Правила взаимодействия](../schemas/README.md) описывают авторизацию,
+идемпотентность, ревизии и жизненный цикл загрузки.
 
-Planned modules:
+B также ведёт сетевой клиент Kotlin, кэш, навигацию и экраны ревью.
+[Таблица адаптеров](../docs/integration.md#адаптеры-b-на-android)
+связывает методы Android с operationId. Для работы с A и C сверяй
+[приёмочные сценарии](../docs/integration.md#проверки-на-стыках).
 
-```text
-auth
-projects
-assets
-annotations
-sessions
-search
-ai_jobs
-storage
+## Проверка модели без GPU
+
+Одинаковый [профиль GLB](../schemas/README.md#профиль-glb) действует для
+upload и генерации. Пока реализована только проверка формы SurfaceAnchor.
+B отвечает за серверную проверку файла и привязок. A предоставляет примеры
+для сравнения с импортом. Если выносим общий разбор в shared, он должен
+собираться при выключенном renderer.
+
+Для проверки метки нужны соответствие узла исходному mesh, номера примитивов
+и исходных троек, сведения о пропущенных гранях. B может сохранить эти данные
+при обработке или прочитать их из неизменяемого GLB. Число triangleCount
+не позволяет проверить конкретную привязку. Добавь к тесту с triangle.glb
+случай двух узлов одного mesh и вырожденной первой грани.
+
+## Сборка без графики
+
+Из корня репозитория запусти CMake с выключенным renderer.
+Зависимостей от Android SDK, драйверов и GLM в этом варианте нет.
+
+```bash
+cmake --preset dev -B build/backend -DPOCKETSCENE_BUILD_RENDERER=OFF
+cmake --build build/backend
+ctest --test-dir build/backend --output-on-failure
+./build/backend/server/pocketscene-server --version
+bash tools/check_migrations.sh
 ```
 
-The public contract is defined in `../schemas/openapi/openapi.yaml`; realtime
-messages are defined in `../schemas/websocket/message.schema.json`. Transport
-handlers must translate those contracts into domain commands instead of
-containing business logic.
+Последняя команда создаёт временную БД в изолированном контейнере pgvector,
+применяет SQL по порядку и запускает [проверки](tests/contracts.sql).
+Существующие тома проекта не подключаются. Для работы без готового AI
+есть [мок сервиса на порту 8090](../ai/README.md).
+
+## Миграции
+
+Новая БД через `docker compose -f infra/compose.yaml up -d postgres`
+получит все SQL-файлы при первичной инициализации. У существующей БД с
+одной только `001_initial.sql` после резервной копии один раз выполни
+следующую команду. Она использует имя пользователя и базы самого контейнера.
+
+```bash
+docker compose -f infra/compose.yaml exec -T postgres sh -c \
+  'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < server/migrations/002_review_and_search.sql
+```
+
+`002` добавляет проверки для новых и изменяемых строк. У старых готовых
+версий нужно восстановить реальные SHA-256, размер, storage key и число
+треугольников из исходных файлов. У ошибочных версий заполнить `failure_code`.
+Проверить существующие заметки до включения контракта для старых данных.
+После сверки выполните в этой БД следующие проверки.
+
+```sql
+ALTER TABLE asset_versions VALIDATE CONSTRAINT ready_metadata;
+ALTER TABLE asset_versions VALIDATE CONSTRAINT version_failure;
+ALTER TABLE annotations VALIDATE CONSTRAINT valid_anchor;
+ALTER TABLE annotations VALIDATE CONSTRAINT valid_note;
+```
+
+## Границы реализации
+
+- Транспорт разбирает запрос и переводит ошибку в `Problem`. Доменный
+  сервис проверяет права пользователя на проект и принадлежность версии
+  объекту, аннотации версии и задания проекту. Проверку повторить перед
+  выдачей байтов и публикацией фонового результата.
+- Бинарные данные хранятся по внутренним ключам. В `byte_size` и
+  `content_sha256` при резервировании можно сохранить ожидаемые значения.
+  У готовой версии они должны совпадать с проверенными данными файла.
+- Ревизия и права проверяются при записи. Уведомлять участников после
+  успешного commit. Состав сессии, выделение и указатель живут в памяти.
+- Отправка пяти превью и постановка задания индексации образуют одну
+  логическую операцию. Для повторов есть уникальный индекс активной работы.
+  Ограничить выборку поисковых кандидатов правами и пространством до сортировки.
+- Общие геометрические проверки находятся в `PocketScene::Contracts`.
+  `SurfaceAnchor::IsValid()` проверяет веса и индексы. Существование узла,
+  примитива и треугольника проверять по метаданным исходного GLB.
+  Серверу не требуется создавать GPU-устройство.

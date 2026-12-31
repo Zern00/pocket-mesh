@@ -155,8 +155,8 @@ class Recording final : public CommandBuffer {
         queue = nullptr;
         Unlock(false);
         state = CommandBufferState::Invalid;
-        for (auto *set : pins) {
-            --set->pins;
+        if (encoder) {
+            encoder->ReleaseRecording();
         }
         for (auto *b : buffersInUse) {
             --b->uses;
@@ -173,6 +173,7 @@ class Recording final : public CommandBuffer {
                 q.storage.Error("Completion callback threw");
             }
         }
+        pins.clear();
         dependencies.Clear();
     }
     void Unlock(bool commit, bool partial = false) noexcept {
@@ -407,14 +408,13 @@ class Recording final : public CommandBuffer {
             Require(Owns(queue->storage, set) && index < sets.size() && index < l.sets.size() &&
                         l.sets[index].Get() == &set->GetLayout(),
                     "Incompatible set");
-            auto *native = static_cast<StoredSet *>(set.Get());
+            auto &snapshot = static_cast<StoredSet &>(*set).current;
             if (!dependencies.Contains(*set)) {
                 Hold(*set);
-                pins.push_back(native);
-                ++native->pins;
             }
-            sets[index] = native;
-            Emit(Op::Descriptors, Descriptors{index, native});
+            pins.push_back(snapshot);
+            sets[index] = snapshot.get();
+            Emit(Op::Descriptors, Descriptors{index, snapshot.get()});
         });
     }
     void BindVertexBuffer(std::uint32_t slot, Ref<Buffer> b, std::uint64_t off) noexcept override {
@@ -795,7 +795,7 @@ class Recording final : public CommandBuffer {
     ResourceDependencies dependencies;
     std::vector<StoredImage *> reads;
     std::vector<std::pair<StoredImage *, ImageState>> snapshots;
-    std::vector<StoredSet *> pins;
+    std::vector<std::shared_ptr<StoredSet::Version>> pins;
     std::vector<StoredBuffer *> buffersInUse;
     std::vector<CompletionCallback> callbacks;
     Pass pass{};
@@ -803,7 +803,7 @@ class Recording final : public CommandBuffer {
     Input input{};
     Index indexBuffer{};
     std::array<Vertex, 16> vertices{};
-    std::array<StoredSet *, 8> sets{};
+    std::array<StoredSet::Version *, 8> sets{};
     unsigned groups = 0, pushed = 0;
     bool rendering = false, hasState = false, hasInput = false;
     RenderingState current{};
